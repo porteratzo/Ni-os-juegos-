@@ -17,7 +17,7 @@ A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects 
 
 ## 2. Confirmed inputs
 
-1. **Camera:** Luxonis OAK, run by the existing **`my_depthai` camera service** (DepthAI v3, see §2.1). It is already connected. We consume it as a black box over Redis and do not modify it for v1.
+1. **Camera:** Luxonis OAK, **RVC2, PoE**, run by the existing **`my_depthai` camera service** (DepthAI v3, see §2.1). It is already connected. We consume it as a black box over Redis and do not modify it for v1.
 2. **NUC:** Intel NUC, Ubuntu 24.04, HDMI to the TV.
 3. **Players:** 2 to 4 kids of mixed ages, so multi-person tracking with stable IDs is required from the start.
 4. **Controls v1:** keyboard on the NUC. The phone remote is **decided: later** (after M4); the control WebSocket stays in the design so it is cheap to add.
@@ -28,7 +28,7 @@ A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects 
 | Fact | Detail | Consequence for this project |
 |------|--------|------------------------------|
 | Transport | `camera_broker.py` encodes each frame as JPEG and `XADD`s it to the Redis stream `camera_frames` (`MAXLEN ~ 100`). | Our `FrameSource` is a Redis consumer. No DepthAI code in this repo. |
-| Message fields (provisional, see §2.3) | `camera_id`, `timestamp` (ISO string), `camera_type`, `output_type`, `width`, `height`, `format=jpeg`, `data`, plus an `is_fallback` flag (exact encoding lives in `shared.core.camera_stream.encode_frame_message`, being decoupled). | We filter by `camera_id` + `output_type`, and treat `is_fallback=true` as "camera offline". |
+| Message fields (wire format 1, see §2.3) | `camera_id`, `cam_type`, `output_type`, `timestamp` (UTC ISO string), `frame` (JPEG), `shape` (`h,w,c`), `encoding=jpeg`, `is_fallback` (`1`/`0`, optional). Defined by `shared.core.camera_stream` in `tep-shared`. | We filter by `camera_id` + `output_type`, and treat `is_fallback=1` as "camera offline". |
 | Outputs | `preview` (NV12, default 300x300), `video` (BGR888p), `fullvideo` (NV12, 4K), `still` (trigger only; the broker skips it). Only `dai.node.Camera`: **no depth, no stereo, no on-device NN** today. | Pose runs on the NUC for v1. Depth and on-device pose become *camera service* features (M5), not assumptions. |
 | Rate | Broker loop is rate-limited to `--fps` (default 5; the shipped config uses 3 fps at 4K for inspection). One loop publishes every camera and output serially. | **Must be reconfigured for games**: 1280x720 `video` at 30 fps, `--fps 30`, `--max-stream-length 10`. Needs a benchmark (§7), not an assumption; mind PoE bandwidth (§2.2 F1). |
 | Resilience | Health monitor, reconnect with backoff, Redis reconnect, fallback "CAMERA OFFLINE" frames, management UI on `127.0.0.1:5002`. | We do not re-implement reconnect. We only react to `is_fallback` and to a stalled stream. |
@@ -74,20 +74,21 @@ Requested camera-service changes (all **pending approval**, in priority order):
 | F5 | **Two JPEG hops** (JPEG in the broker, JPEG again in our WebSocket) cost ~10 ms and some quality. | Small. | v1: decode, run pose, re-encode. If the benchmark says it matters, forward the broker JPEG bytes unchanged when no server-side drawing is needed (the browser draws the effects, so this is likely possible). |
 | F6 | **No depth, no NN, no pose** in the service (only `dai.node.Camera`). | Pose runs on the NUC. | Expected; later stream `camera_depth` / on-device pose (M5). |
 | F7 | **Inspection-oriented defaults** (4K at 3 fps in the shipped config, 3-5 fps broker default). | Wrong out of the box. | Dedicated game profile (config only). |
-| F8 | **Coupled to a monorepo `shared` package** (`ConfigLoader`, stream codec). | Not installable standalone today. | Being decoupled by you; see §2.3. |
+| F8 | **Coupled to a monorepo `shared` package** (`ConfigLoader`, stream codec). | Resolved: the stream format now lives in the standalone `tep-shared` package and `my_depthai` is packaged (v0.1.3). | See §2.3. |
 
 **Net latency budget implication:** with F2 fixed, the camera-side cost is about one frame interval (33 ms) plus transport. With F2 unfixed, add ~130 ms, so F2 is the single most important change.
 
-### 2.3 Placeholder: camera stream contract (shared library being decoupled)
+### 2.3 Camera stream contract (`tep-shared`, wire format 1)
 
-The `shared` library that defines the Redis message is being decoupled and its final shape is unknown. We assume it will exist as a small standalone package, and keep everything uncertain behind one seam so only one file changes when it lands.
+The Redis message is defined by `shared.core.camera_stream` in the standalone **`tep-shared`** package, the same module `my_depthai`'s broker uses to encode (`encode_frame_message`). It is pure Python, so the vision service depends on `tep-shared` only, not on `mydepthai` (which pulls in DepthAI and OpenCV and runs as its own process).
 
-- **Seam:** `backend/kidsar/capture/camera_stream_codec.py` with a single function `decode(fields: Mapping[bytes, bytes]) -> CameraFrameMessage`. Nothing else in this repo reads raw Redis fields.
-- **`CameraFrameMessage` (our own dataclass, fixed):** `camera_id: str`, `output_type: str`, `width: int`, `height: int`, `jpeg: bytes`, `t_publish: datetime`, `t_capture: datetime | None` (None until F4 lands), `is_fallback: bool`.
-- **Provisional field mapping (TODO, replace when the decoupled library is defined):** `camera_id`, `timestamp` (ISO) to `t_publish`, `output_type`, `width`, `height`, `format` (must equal `jpeg`), `data` to `jpeg`, `is_fallback`. Field names come from the current README and are **unverified against the real encoder**.
+- **Pins:** `tep-shared @ v0.2.0` in `backend/pyproject.toml`, matching what `mydepthai v0.1.3` is built against. Bump both together. The format has a version, `WIRE_FORMAT_VERSION = 1`, which is not sent on the wire; our codec refuses to import if the pinned library reports another version.
+- **Seam:** `backend/kidsar/capture/camera_stream_codec.py`, single function `decode(fields) -> CameraFrameMessage`. It calls the library's `decode_frame_message` and `parse_frame_timestamp`, then maps to our own dataclass. Nothing else in this repo reads raw Redis fields.
+- **`CameraFrameMessage` (ours):** `camera_id`, `cam_type`, `output_type`, `width`, `height` (from `shape`), `jpeg`, `t_publish` (aware UTC), `t_capture` (always `None` in wire format 1, see F4), `is_fallback`.
+- **Stricter than the library:** the library never raises and fills defaults; we raise `ValueError` for no frame bytes, a missing or invalid timestamp, or a non-JPEG encoding, so the reader drops that message. A missing `is_fallback` means a real frame.
+- **Contract test:** `tests/test_codec.py` decodes a fixture recorded from the library's encoder and messages built live by the pinned encoder, and fails if the field set changes.
 - **Stream and tuning names:** stream name `camera_frames`, camera id and output type are settings in our `config.py` (`CAMERA_STREAM`, `CAMERA_ID`, `CAMERA_OUTPUT`), not constants.
-- **When the library lands:** either import its decoder inside `camera_stream_codec.py`, or keep our own decoder and add a contract test that decodes a fixture message produced by the library's encoder. A recorded fixture message is committed now so the test exists from M0.
-- **Open placeholders:** package name and version pin, schema version field, any change of transport (stream vs pub/sub), and whether the device timestamp field has a name yet.
+- **Still open:** the device capture timestamp needs a new (compatible) field in `tep-shared` plus a broker change (F4, pending approval).
 
 ## 3. System overview
 
@@ -290,6 +291,6 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 
 ## 13. Open questions (remaining)
 
-1. Exact OAK model (RVC2 vs RVC4) and its PoE switch/NIC setup. This sizes M6 on-device pose and depth.
+1. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M6 on-device pose and depth.
 2. Go-ahead for the camera-service changes in §2.1 / §2.2 (nothing is touched until then).
-3. The decoupled stream library: name, schema, device-timestamp field (placeholders in §2.3).
+3. Name of the device-timestamp field to add to `tep-shared` (§2.3).

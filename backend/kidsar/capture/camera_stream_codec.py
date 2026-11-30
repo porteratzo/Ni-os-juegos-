@@ -1,9 +1,9 @@
 """The ONE place that knows the camera service's Redis message format.
 
-PLACEHOLDER: the real schema lives in `shared.core.camera_stream`, which is being
-decoupled (ARCHITECTURE.md 2.3). Field names below come from the my_depthai README and are
-UNVERIFIED against the real encoder. When the decoupled library exists, either call its
-decoder here or keep this one and rely on tests/test_codec.py (fixture produced by the library).
+The format is owned by `shared.core.camera_stream` in the `tep-shared` package (wire format 1),
+the same module `my_depthai`'s broker uses to encode. We call its decoder and map the result to
+our own fixed `CameraFrameMessage`, so nothing else in this repo depends on the library's types.
+tests/test_codec.py checks this against messages built by the library's encoder.
 """
 
 from __future__ import annotations
@@ -12,63 +12,57 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Mapping, Optional, Union
 
-Raw = Union[bytes, str]
+from shared.core import camera_stream as wire
 
-# TODO(shared-lib): confirm names, add a schema-version field, add the device capture timestamp.
-FIELD_CAMERA_ID = "camera_id"
-FIELD_OUTPUT_TYPE = "output_type"
-FIELD_WIDTH = "width"
-FIELD_HEIGHT = "height"
-FIELD_FORMAT = "format"
-FIELD_DATA = "data"
-FIELD_TIMESTAMP = "timestamp"
-FIELD_IS_FALLBACK = "is_fallback"
-FIELD_CAPTURE_TS = "t_capture"  # TODO(shared-lib): not published today (finding F4)
+# The wire format this decoder was written against. A bump means fields were removed or renamed.
+EXPECTED_WIRE_FORMAT = 1
+if wire.WIRE_FORMAT_VERSION != EXPECTED_WIRE_FORMAT:  # pragma: no cover - guards a bad pin
+    raise ImportError(
+        f"tep-shared camera stream wire format {wire.WIRE_FORMAT_VERSION}, kidsar expects {EXPECTED_WIRE_FORMAT}"
+    )
+
+Raw = Union[bytes, str]
 
 
 @dataclass
 class CameraFrameMessage:
     camera_id: str
+    cam_type: str
     output_type: str
     width: int
     height: int
     jpeg: bytes
     t_publish: datetime
-    t_capture: Optional[datetime]  # None until the camera service publishes it
+    # The device capture time is not published by wire format 1 (finding F4), so this is
+    # always None for now. It stays in the dataclass so latency code can use it once it lands.
+    t_capture: Optional[datetime]
     is_fallback: bool
 
 
-def _s(v: Raw) -> str:
-    return v.decode() if isinstance(v, bytes) else str(v)
+def decode(fields: Mapping[Raw, bytes]) -> CameraFrameMessage:
+    """Decode one `camera_frames` stream entry. Raises ValueError on an unusable message.
 
-
-def _norm(fields: Mapping[Raw, Raw]) -> dict[str, Raw]:
-    return {_s(k): v for k, v in fields.items()}
-
-
-def _truthy(v: Optional[Raw]) -> bool:
-    return v is not None and _s(v).strip().lower() in {"1", "true", "yes"}
-
-
-def decode(fields: Mapping[Raw, Raw]) -> CameraFrameMessage:
-    f = _norm(fields)
-    missing = [k for k in (FIELD_CAMERA_ID, FIELD_OUTPUT_TYPE, FIELD_DATA, FIELD_TIMESTAMP) if k not in f]
-    if missing:
-        raise ValueError(f"camera message missing fields: {missing}")
-    fmt = _s(f.get(FIELD_FORMAT, "jpeg")).lower()
-    if fmt not in ("jpeg", "jpg"):
-        raise ValueError(f"unsupported camera frame format: {fmt!r}")
-    data = f[FIELD_DATA]
-    if isinstance(data, str):
-        raise ValueError("frame data must be bytes")
-    cap = f.get(FIELD_CAPTURE_TS)
+    The library decoder never raises and fills defaults; we are stricter because a frame we
+    cannot draw or time is worse than a dropped one. A fallback ("CAMERA OFFLINE") message is
+    returned, not rejected, so the display can show its reconnecting screen.
+    """
+    m = wire.decode_frame_message(fields)
+    if m["encoding"] != wire.SUPPORTED_ENCODING:
+        raise ValueError(f"unsupported camera frame encoding: {m['encoding']!r}")
+    if not m["frame"]:
+        raise ValueError("camera message has no frame bytes")
+    t_publish = wire.parse_frame_timestamp(m["timestamp"])
+    if t_publish is None:
+        raise ValueError(f"camera message has a missing or invalid timestamp: {m['timestamp']!r}")
+    height, width = (m["shape"][0], m["shape"][1]) if m["shape"] else (0, 0)
     return CameraFrameMessage(
-        camera_id=_s(f[FIELD_CAMERA_ID]),
-        output_type=_s(f[FIELD_OUTPUT_TYPE]),
-        width=int(_s(f.get(FIELD_WIDTH, 0))),
-        height=int(_s(f.get(FIELD_HEIGHT, 0))),
-        jpeg=data,
-        t_publish=datetime.fromisoformat(_s(f[FIELD_TIMESTAMP])),
-        t_capture=datetime.fromisoformat(_s(cap)) if cap is not None else None,
-        is_fallback=_truthy(f.get(FIELD_IS_FALLBACK)),
+        camera_id=m["camera_id"],
+        cam_type=m["cam_type"],
+        output_type=m["output_type"],
+        width=width,
+        height=height,
+        jpeg=m["frame"],
+        t_publish=t_publish,
+        t_capture=None,
+        is_fallback=m["is_fallback"],
     )

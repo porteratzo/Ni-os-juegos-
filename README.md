@@ -16,6 +16,6 @@ python scripts/make_placeholder_art.py            # regenerate placeholder costu
 ```
 
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
-The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a;
-the Redis message format is isolated in `backend/kidsar/capture/camera_stream_codec.py` (placeholder
-until the shared library is decoupled).
+The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
+The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
+is read only in `backend/kidsar/capture/camera_stream_codec.py`.
