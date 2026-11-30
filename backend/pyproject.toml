@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "websockets"]
+dev = ["pytest", "httpx", "websockets", "fakeredis>=2.20", "redis>=5"]
 redis = ["redis>=5"]
 
 [build-system]

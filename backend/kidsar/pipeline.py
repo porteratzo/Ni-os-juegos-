@@ -66,6 +66,8 @@ class Pipeline:
 
     # --- loop
     def _encode_jpeg(self, frame: Frame) -> bytes:
+        if frame.jpeg is not None:
+            return frame.jpeg
         buf = io.BytesIO()
         Image.fromarray(frame.image).save(buf, format="JPEG", quality=self.jpeg_quality)
         return buf.getvalue()

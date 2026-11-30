@@ -15,6 +15,19 @@ node --test frontend/tests/attachments.test.mjs   # frontend geometry tests
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
 
+### With the real camera (M1a)
+
+Needs Redis and the `my_depthai` broker publishing on the same machine.
+
+```bash
+cd backend && pip install -e '.[redis]'
+python ../scripts/camera_benchmark.py --camera-id camera_1 --output preview   # fps, freshness, JPEG size
+KIDSAR_SOURCE=redis KIDSAR_CAMERA_ID=camera_1 KIDSAR_CAMERA_OUTPUT=preview python -m kidsar.server
+```
+
+With `KIDSAR_SOURCE=redis` the TV shows the raw camera video with no costumes until the pose model
+lands (M1b). `KIDSAR_POSE=fake` overlays the stick figures for testing.
+
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
