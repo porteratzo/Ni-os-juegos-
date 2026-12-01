@@ -38,12 +38,12 @@ A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects 
 **Integration decision (D7): consume over Redis rather than import `CameraManager` directly.**
 Redis already isolates the camera's flaky USB/PoE and XLink behaviour in its own process (the benchmark notes show a second XLink connection in one process fails and DepthAI can segfault), so a camera crash cannot take down the game. Cost: one extra copy, one JPEG encode and one decode per frame, roughly 5 to 10 ms at 720p. Fallback if the benchmark says that cost is too high: a `DirectOakCamera` adapter that imports `CameraManager` in-process, behind the same `FrameSource` interface. Nothing else changes.
 
-**Change policy: `my_depthai` is frozen for now.** Nothing below is started. This document assumes these changes will be made once the go-ahead is given, and the design is written so nothing in this repo depends on them landing first.
+**Change policy:** the changes below were approved on 2026-12-01 and are in `my_depthai` 0.2.0 (with `tep-shared` 0.3.0). Nothing in this repo depends on them: without them it runs degraded (older frames, no capture time).
 
-Requested camera-service changes (all **pending approval**, in priority order):
-1. Config only: a game profile with a 720p/30 output and broker flags `--fps 30 --max-stream-length 10`. See §2.2 for which output type to use over PoE.
-2. Small code change: read the newest queued frame instead of the oldest (see §2.2, finding F2).
-3. Small code change: publish the device capture timestamp in the message.
+Camera-service changes (approved, in `my_depthai` 0.2.0):
+1. Config only: game profile `game_720p30_config.json` (`preview`, 1280x720 NV12, 30 fps) and broker flags `--fps 30 --maxlen 10`. See §2.2 for which output type to use over PoE.
+2. Small code change: read the newest queued frame instead of the oldest, and pace broker ticks start-to-start (see §2.2, finding F2).
+3. Small code change: publish the device capture timestamp in the message (optional `capture_timestamp` field).
 4. Later: an optional second stream `camera_depth` (aligned depth) and on-device pose.
 
 **Redis consumption contract (our side)**
@@ -65,7 +65,7 @@ Requested camera-service changes (all **pending approval**, in priority order):
 
 **Gaps and findings**
 
-| # | Finding | Impact | Fix (pending approval) |
+| # | Finding | Impact | Fix |
 |---|---------|--------|------------------------|
 | F1 | **PoE bandwidth.** The `video` output is requested as BGR888p (3 bytes/px). 1280x720x3x30 = ~83 MB/s = **~664 Mbit/s**, about 70% of gigabit and risky next to other traffic. 1080p30 BGR (~1.5 Gbit/s) is impossible. The `preview` output is NV12 (1.5 bytes/px): 720p30 = ~332 Mbit/s. | Wrong output type or size would silently cap fps. | Use `preview` at 1280x720 NV12 (size is configurable), or add an NV12 `video` variant. Confirm with `benchmark.py`/`benchmark_nv12.py`. Keep the camera on a dedicated NIC/switch port. |
 | F2 | **Oldest-first read creates standing latency.** `run()` sleeps one frame interval and *then* does work, and only restarts the timer after the work (`last_frame_time` is set at the end). The effective rate is therefore below the camera fps, the depth-4 device queue fills, and `tryGet()` returns the *oldest* of 4 frames: up to ~4 frames (~130 ms at 30 fps) of added, constant delay. This alone would eat the whole latency budget. | Costumes would trail the kids by a visible margin. | Drain the queue and keep the newest frame (small change in `camera_manager`/`base_module`), and fix the timer to be start-to-start. |
@@ -82,13 +82,13 @@ Requested camera-service changes (all **pending approval**, in priority order):
 
 The Redis message is defined by `shared.core.camera_stream` in the standalone **`tep-shared`** package, the same module `my_depthai`'s broker uses to encode (`encode_frame_message`). It is pure Python, so the vision service depends on `tep-shared` only, not on `mydepthai` (which pulls in DepthAI and OpenCV and runs as its own process).
 
-- **Pins:** `tep-shared @ v0.2.0` in `backend/pyproject.toml`, matching what `mydepthai v0.1.3` is built against. Bump both together. The format has a version, `WIRE_FORMAT_VERSION = 1`, which is not sent on the wire; our codec refuses to import if the pinned library reports another version.
+- **Pins:** `tep-shared @ v0.3.0` in `backend/pyproject.toml`, matching what `mydepthai v0.2.0` is built against. Bump both together. The format has a version, `WIRE_FORMAT_VERSION = 1`, which is not sent on the wire; our codec refuses to import if the pinned library reports another version.
 - **Seam:** `backend/kidsar/capture/camera_stream_codec.py`, single function `decode(fields) -> CameraFrameMessage`. It calls the library's `decode_frame_message` and `parse_frame_timestamp`, then maps to our own dataclass. Nothing else in this repo reads raw Redis fields.
-- **`CameraFrameMessage` (ours):** `camera_id`, `cam_type`, `output_type`, `width`, `height` (from `shape`), `jpeg`, `t_publish` (aware UTC), `t_capture` (always `None` in wire format 1, see F4), `is_fallback`.
+- **`CameraFrameMessage` (ours):** `camera_id`, `cam_type`, `output_type`, `width`, `height` (from `shape`), `jpeg`, `t_publish` (aware UTC), `t_capture` (device capture time, or `None`), `is_fallback`.
 - **Stricter than the library:** the library never raises and fills defaults; we raise `ValueError` for no frame bytes, a missing or invalid timestamp, or a non-JPEG encoding, so the reader drops that message. A missing `is_fallback` means a real frame.
 - **Contract test:** `tests/test_codec.py` decodes a fixture recorded from the library's encoder and messages built live by the pinned encoder, and fails if the field set changes.
 - **Stream and tuning names:** stream name `camera_frames`, camera id and output type are settings in our `config.py` (`CAMERA_STREAM`, `CAMERA_ID`, `CAMERA_OUTPUT`), not constants.
-- **Still open:** the device capture timestamp needs a new (compatible) field in `tep-shared` plus a broker change (F4, pending approval).
+- **Capture time:** `tep-shared` 0.3.0 adds the optional `capture_timestamp` field (still wire format 1) and `my_depthai` 0.2.0 sends it. The codec maps it to `t_capture`; `None` on fallback frames and older brokers, in which case latency falls back to publish time.
 
 ## 3. System overview
 
@@ -292,5 +292,4 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 ## 13. Open questions (remaining)
 
 1. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M6 on-device pose and depth.
-2. Go-ahead for the camera-service changes in §2.1 / §2.2 (nothing is touched until then).
-3. Name of the device-timestamp field to add to `tep-shared` (§2.3).
+2. Run the M1a benchmark on the NUC with the real camera.

@@ -33,8 +33,8 @@ class CameraFrameMessage:
     height: int
     jpeg: bytes
     t_publish: datetime
-    # The device capture time is not published by wire format 1 (finding F4), so this is
-    # always None for now. It stays in the dataclass so latency code can use it once it lands.
+    # Device capture time (tep-shared >= 0.3.0 `capture_timestamp`). None for fallback frames,
+    # older brokers, or when the broker couldn't determine it.
     t_capture: Optional[datetime]
     is_fallback: bool
 
@@ -63,6 +63,6 @@ def decode(fields: Mapping[Raw, bytes]) -> CameraFrameMessage:
         height=height,
         jpeg=m["frame"],
         t_publish=t_publish,
-        t_capture=None,
+        t_capture=wire.parse_frame_timestamp(m["capture_timestamp"]),
         is_fallback=m["is_fallback"],
     )
