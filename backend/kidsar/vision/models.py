@@ -3,8 +3,8 @@
     python -m kidsar.vision.models fetch          # -> models/yolo11n-pose.onnx
     python -m kidsar.vision.models fetch --imgsz 320 640
 
-The weights are Ultralytics YOLO11n-pose (AGPL-3.0; fine for this private, non-distributed
-appliance; revisit before shipping the game to anyone else). They are downloaded as a PyTorch
+The weights are Ultralytics YOLO11n-pose, AGPL-3.0, which is why this project is AGPL-3.0 too
+(see LICENSE). Swapping to a permissively licensed model only touches vision/. They are downloaded as a PyTorch
 file and exported once to ONNX, which needs the `export` extra (ultralytics + torch, ~1 GB) on
 whatever machine runs this; copy the resulting .onnx to the NUC if you'd rather not install torch
 there. The vision service itself only needs onnxruntime.

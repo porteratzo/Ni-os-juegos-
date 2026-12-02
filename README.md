@@ -41,10 +41,13 @@ KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stac
 
 The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run `fetch` on another
 machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
-and `source=video` use it automatically. The YOLO weights are AGPL-3.0: fine for this home appliance,
-check before sharing the game with others.
+and `source=video` use it automatically.
 
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
 is read only in `backend/kidsar/capture/camera_stream_codec.py`.
+
+## License
+
+AGPL-3.0, see [LICENSE](LICENSE). Chosen because the pose model weights (Ultralytics YOLO11n-pose) are AGPL-3.0.
