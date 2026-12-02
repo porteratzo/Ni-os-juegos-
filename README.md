@@ -28,6 +28,11 @@ KIDSAR_SOURCE=redis KIDSAR_CAMERA_ID=camera_1 KIDSAR_CAMERA_OUTPUT=preview pytho
 With `KIDSAR_SOURCE=redis` the TV shows the raw camera video with no costumes until the pose model
 lands (M1b). `KIDSAR_POSE=fake` overlays the stick figures for testing.
 
+### On the NUC (M3)
+
+One script sets up Redis, the camera broker, boot services and the fullscreen TV page:
+`sudo scripts/setup-nuc.sh --camera-ip <camera IP>`. Guide and test steps: [docs/NUC_SETUP.md](docs/NUC_SETUP.md).
+
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and

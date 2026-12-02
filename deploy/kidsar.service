@@ -1,0 +1,21 @@
+# Template: scripts/setup-nuc.sh fills in the @...@ values and installs it to /etc/systemd/system/.
+# The vision service (game backend). It serves the TV page at http://localhost:8000/.
+[Unit]
+Description=Juegos vision service (kidsar)
+Documentation=https://github.com/porteratzo/Ni-os-juegos-/blob/main/docs/NUC_SETUP.md
+# Wants, not Requires: the game keeps running (showing "Buscando la camara") if the broker dies.
+Wants=camera-broker.service redis-server.service
+After=camera-broker.service redis-server.service
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+EnvironmentFile=/etc/kidsar/kidsar.env
+WorkingDirectory=@REPO@/backend
+ExecStart=@PREFIX@/venv-game/bin/python -m kidsar.server
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

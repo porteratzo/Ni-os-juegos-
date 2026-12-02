@@ -1,0 +1,29 @@
+# Template: scripts/setup-nuc.sh fills in the @...@ values and installs it to /etc/systemd/system/.
+# Runs the my_depthai camera broker with the game profile (720p30 preview, --fps 30 --maxlen 10).
+[Unit]
+Description=Juegos camera broker (my_depthai -> Redis)
+Documentation=https://github.com/porteratzo/Ni-os-juegos-/blob/main/docs/NUC_SETUP.md
+Requires=redis-server.service
+After=redis-server.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+EnvironmentFile=/etc/kidsar/camera-broker.env
+# tep-shared's ConfigLoader needs a project root; an empty config/ dir there means "flags only".
+Environment=TEP_PROJECT_ROOT=@PREFIX@/broker
+WorkingDirectory=@PREFIX@/broker
+ExecStart=@PREFIX@/venv-broker/bin/mydepthai-broker \
+    --config-path ${BROKER_CONFIG} \
+    --fps ${BROKER_FPS} \
+    --maxlen ${BROKER_MAXLEN}
+# The broker reconnects to the camera itself; this only covers a crash of the whole process.
+Restart=always
+RestartSec=3
+# DepthAI can take a while to give up on a missing camera; do not let systemd kill a slow start.
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

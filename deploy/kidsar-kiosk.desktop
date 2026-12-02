@@ -1,0 +1,9 @@
+# Template: scripts/setup-nuc.sh installs this to ~/.config/autostart/ for the kiosk user.
+[Desktop Entry]
+Type=Application
+Name=Juegos (TV)
+Comment=Open the game fullscreen on the TV
+Exec=@REPO@/deploy/kiosk.sh
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2
+NoDisplay=true

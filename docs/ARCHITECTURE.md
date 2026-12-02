@@ -246,7 +246,9 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 ├── deploy/
 │   ├── camera-broker.service   # systemd: runs my_depthai broker (+ redis-server dependency)
 │   ├── kidsar.service          # systemd: vision service, After=camera-broker.service
-│   └── kiosk.sh                # launch Chromium fullscreen on the TV
+│   ├── kiosk.sh                # launch Chromium fullscreen on the TV (login autostart)
+│   ├── kidsar-kiosk.desktop    # GNOME autostart entry that runs kiosk.sh
+│   └── *.env                   # defaults copied to /etc/kidsar/
 └── scripts/            # setup-nuc.sh, download-models.sh, benchmark.py
 ```
 
@@ -257,6 +259,7 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 - `systemd` unit starts the vision service on boot; autologin + `kiosk.sh` opens Chromium fullscreen at `http://localhost:8000/` on the TV output.
 - The phone opens `http://<nuc-name>.local:8000/control`.
 - Updates: `git pull && systemctl restart kidsar`.
+- Step-by-step install and test: [NUC_SETUP.md](NUC_SETUP.md).
 
 ## 10. Testing strategy
 
