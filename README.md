@@ -28,6 +28,22 @@ KIDSAR_SOURCE=redis KIDSAR_CAMERA_ID=camera_1 KIDSAR_CAMERA_OUTPUT=preview pytho
 With `KIDSAR_SOURCE=redis` the TV shows the raw camera video with no costumes until the pose model
 lands (M1b). `KIDSAR_POSE=fake` overlays the stick figures for testing.
 
+### Pose and tracking (M1b)
+
+Multi-person pose is YOLO11n-pose (ONNX); the tracker gives each kid a stable ID and smooths jitter.
+
+```bash
+cd backend && pip install -e '.[pose-openvino]'   # on the NUC (Intel); elsewhere '.[pose]'
+pip install -e '.[export]' && python -m kidsar.vision.models fetch   # once: downloads + exports models/yolo11n-pose.onnx
+python -m kidsar.tools.pose_eval clip.mp4 --out review.mp4           # speed + ID stability on any video
+KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stack on a recorded clip
+```
+
+The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run `fetch` on another
+machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
+and `source=video` use it automatically. The YOLO weights are AGPL-3.0: fine for this home appliance,
+check before sharing the game with others.
+
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and

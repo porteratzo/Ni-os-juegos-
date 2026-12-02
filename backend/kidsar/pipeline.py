@@ -12,6 +12,7 @@ from PIL import Image
 
 from .capture.base import Frame, FrameSource
 from .protocol import FrameHeader, encode_message
+from .tracking.tracker import Tracker
 from .vision.base import PoseEstimator
 
 
@@ -25,8 +26,8 @@ class Metrics:
 
 class Pipeline:
     def __init__(self, source: FrameSource, pose: PoseEstimator, jpeg_quality: int = 80,
-                 stale_after_s: float = 1.0):
-        self.source, self.pose = source, pose
+                 stale_after_s: float = 1.0, tracker: Optional[Tracker] = None):
+        self.source, self.pose, self.tracker = source, pose, tracker
         self.jpeg_quality = jpeg_quality
         self.stale_after_s = stale_after_s
         self.metrics = Metrics()
@@ -100,12 +101,15 @@ class Pipeline:
                 self._publish(self._offline_message())
                 continue
             people = self.pose.estimate(frame.image, now)
+            t_pose = time.perf_counter()
+            if self.tracker is not None:
+                people = self.tracker.update(people, now)
             t1 = time.perf_counter()
             jpeg = self._encode_jpeg(frame)
             t2 = time.perf_counter()
             self._frame_id += 1
             h, w = frame.image.shape[:2]
-            timing = {"pose": (t1 - t0) * 1000, "encode": (t2 - t1) * 1000,
+            timing = {"pose": (t_pose - t0) * 1000, "track": (t1 - t_pose) * 1000, "encode": (t2 - t1) * 1000,
                       "age_at_publish": time.time() * 1000 - frame.t_capture_ms}
             self.metrics.last_timing_ms = timing
             self._publish(encode_message(FrameHeader(self._frame_id, frame.t_capture_ms, w, h,

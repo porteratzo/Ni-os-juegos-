@@ -117,6 +117,6 @@ def test_pipeline_streams_camera_jpeg_unchanged(server):
     assert jpeg == _jpeg(140) and header.people == [] and (header.width, header.height) == (64, 36)
 
 
-def test_build_pipeline_redis_defaults_to_no_people():
-    p = build_pipeline(Settings(source="redis"))
+def test_build_pipeline_redis_without_model_shows_raw_video():
+    p = build_pipeline(Settings(source="redis", pose_model="/nonexistent/pose.onnx"))
     assert isinstance(p.source, RedisCamera) and isinstance(p.pose, NoPose)
