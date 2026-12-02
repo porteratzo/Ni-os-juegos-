@@ -14,6 +14,9 @@ class Frame:
     t_capture_ms: int
     camera_id: str = "camera"
     offline: bool = False  # True when the camera service sent a fallback frame
+    # The camera's own JPEG of `image`, if it has one. The pipeline forwards it instead of
+    # re-encoding (saves ~5-10 ms at 720p). Only valid while `image` is unmodified.
+    jpeg: Optional[bytes] = None
 
 
 class FrameSource(Protocol):

@@ -46,3 +46,10 @@ class FakePose:
             xs = [k.x for k in kps]; ys = [k.y for k in kps]
             people.append(Person(id=i + 1, score=0.9, bbox=(min(xs), min(ys), max(xs), max(ys)), keypoints=kps))
         return people
+
+
+class NoPose:
+    """Finds nobody. Used to show raw camera video before the real pose model (M1b)."""
+
+    def estimate(self, image: np.ndarray, t: float) -> list[Person]:
+        return []

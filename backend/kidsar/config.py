@@ -12,14 +12,17 @@ def _env(name: str, default: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    source: str = "synthetic"  # synthetic | redis (redis arrives in M1a)
+    source: str = "synthetic"  # synthetic | redis
+    # fake: walking stick figures; none: no people (raw video). Default: fake for synthetic,
+    # none for redis, until the real pose model lands in M1b.
+    pose: str = ""
     host: str = "127.0.0.1"  # LAN bind is an explicit choice (privacy, D6)
     port: int = 8000
     fps: int = 30
     width: int = 1280
     height: int = 720
     jpeg_quality: int = 80
-    # Placeholders for the camera stream (ARCHITECTURE.md 2.3); used from M1a.
+    # Camera stream (ARCHITECTURE.md 2.1 / 2.3).
     redis_url: str = "redis://localhost:6379/0"
     camera_stream: str = "camera_frames"
     camera_id: str = "camera_1"
@@ -31,6 +34,7 @@ class Settings:
         d = cls()
         return cls(
             source=_env("SOURCE", d.source),
+            pose=_env("POSE", d.pose),
             host=_env("HOST", d.host),
             port=int(_env("PORT", str(d.port))),
             fps=int(_env("FPS", str(d.fps))),

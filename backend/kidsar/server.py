@@ -11,10 +11,11 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .capture.redis_camera import RedisCamera
 from .capture.synthetic import SyntheticCamera
 from .config import Settings
 from .pipeline import Pipeline
-from .vision.fake_pose import FakePose
+from .vision.fake_pose import FakePose, NoPose
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -22,9 +23,18 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 def build_pipeline(s: Settings) -> Pipeline:
     if s.source == "synthetic":
         source = SyntheticCamera(s.width, s.height, s.fps)
+    elif s.source == "redis":
+        source = RedisCamera(s.redis_url, s.camera_stream, s.camera_id, s.camera_output)
     else:
-        raise RuntimeError(f"source {s.source!r} is not implemented yet (redis arrives in M1a)")
-    return Pipeline(source, FakePose(n_people=2), s.jpeg_quality, s.stale_after_s)
+        raise RuntimeError(f"unknown source {s.source!r} (synthetic | redis)")
+    pose_name = s.pose or ("fake" if s.source == "synthetic" else "none")
+    if pose_name == "fake":
+        pose = FakePose(n_people=2)
+    elif pose_name == "none":
+        pose = NoPose()
+    else:
+        raise RuntimeError(f"unknown pose {pose_name!r} (fake | none)")
+    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s)
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None) -> FastAPI:
