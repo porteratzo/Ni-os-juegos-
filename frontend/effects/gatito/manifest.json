@@ -1,0 +1,8 @@
+{
+  "name": "Gatito",
+  "thumbnail": "thumb.png",
+  "attachments": [
+    { "image": "ears.png", "anchor": "head", "width": 1.9, "offset_y": -0.3, "rotate_with": "eyes" },
+    { "image": "nose.png", "anchor": "face", "width": 1.7, "offset_y": 0.45, "rotate_with": "eyes" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Superhéroe",
+  "thumbnail": "thumb.png",
+  "attachments": [
+    { "image": "cape.png", "anchor": "shoulders", "width": 2.0, "height_per_torso": 1.7,
+      "offset_y": -0.08, "rotate_with": "shoulders" },
+    { "image": "mask.png", "anchor": "face", "width": 1.35, "rotate_with": "eyes" }
+  ]
+}

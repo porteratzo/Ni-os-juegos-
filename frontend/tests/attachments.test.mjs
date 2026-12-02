@@ -37,3 +37,65 @@ test("missing keypoints degrade to null instead of throwing", () => {
   const p = person(); p.keypoints[K.NOSE].c = 0; p.keypoints[K.LEFT_EYE].c = 0; p.keypoints[K.RIGHT_EYE].c = 0;
   assert.equal(placeAttachment(p, att, W, H), null);
 });
+
+// ---- M2 anchors ----
+import { alignOffsetY, validateManifest, torsoLength } from "../shared/attachments.js";
+
+function body() {
+  const p = person();
+  p.keypoints[K.LEFT_EYE] = { x: 0.485, y: 0.19, c: 0.9 };
+  p.keypoints[K.RIGHT_EYE] = { x: 0.515, y: 0.19, c: 0.9 };
+  p.keypoints[K.LEFT_HIP] = { x: 0.45, y: 0.6, c: 0.9 };
+  p.keypoints[K.RIGHT_HIP] = { x: 0.55, y: 0.6, c: 0.9 };
+  return p;
+}
+
+test("old manifests keep their exact placement (width_per_head alias, bottom align)", () => {
+  const r = placeAttachment(person(), att, W, H);
+  assert.equal(r.align, "bottom");
+  assert.equal(r.height, null);
+  assert.ok(Math.abs(r.y - (0.2 * H - 0.35 * 0.06 * W * 2)) < 1e-6);
+});
+
+test("face anchor centers between the eyes and rotates with them", () => {
+  const p = body(); p.keypoints[K.RIGHT_EYE].y = 0.2;
+  const r = placeAttachment(p, { anchor: "face", width: 1.3, rotate_with: "eyes" }, W, H);
+  assert.ok(Math.abs(r.x - 0.5 * W) < 1e-6);
+  assert.ok(Math.abs(r.y - 0.195 * H) < 1e-6);
+  assert.equal(r.align, "center");
+  assert.ok(r.angle > 0.1);
+});
+
+test("shoulders anchor hangs from the shoulder midpoint, sized by shoulder width and torso", () => {
+  const p = body();
+  const r = placeAttachment(p, { anchor: "shoulders", width: 2, height_per_torso: 1.5 }, W, H);
+  assert.ok(Math.abs(r.x - 0.5 * W) < 1e-6 && Math.abs(r.y - 0.4 * H) < 1e-6);
+  assert.ok(Math.abs(r.width - 2 * 0.2 * W) < 1e-6);
+  assert.ok(Math.abs(r.height - 1.5 * 0.2 * H) < 1e-6);
+  assert.ok(Math.abs(torsoLength(p.keypoints, W, H) - 0.2 * H) < 1e-6);
+  assert.equal(r.align, "top");
+});
+
+test("cape without hips in view keeps the image aspect; without shoulders it is skipped", () => {
+  const p = person(); // no hips
+  assert.equal(placeAttachment(p, { anchor: "shoulders", width: 2, height_per_torso: 1.5 }, W, H).height, null);
+  p.keypoints[K.LEFT_SHOULDER].c = 0;
+  assert.equal(placeAttachment(p, { anchor: "shoulders", width: 2 }, W, H), null);
+});
+
+test("mirrored cape does not flip upside down", () => {
+  const r = placeAttachment(person({ mirror: true }), { anchor: "shoulders", width: 2, rotate_with: "shoulders" }, W, H);
+  assert.ok(Math.abs(r.angle) < 0.01);
+});
+
+test("alignment offsets", () => {
+  assert.equal(alignOffsetY("top", 100), 0);
+  assert.equal(alignOffsetY("center", 100), -50);
+  assert.equal(alignOffsetY("bottom", 100), -100);
+});
+
+test("manifest validation catches typos", () => {
+  assert.deepEqual(validateManifest({ name: "x", attachments: [{ image: "a.png", anchor: "head" }] }), []);
+  assert.equal(validateManifest({ name: "x", attachments: [{ image: "a.png", anchor: "hed" }] }).length, 1);
+  assert.ok(validateManifest({ attachments: [{ anchor: "face", rotate_with: "hips" }] }).length >= 3);
+});

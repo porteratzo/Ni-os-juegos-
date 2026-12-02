@@ -1,11 +1,11 @@
 import { decodeMessage } from "/static/shared/protocol.js";
-import { loadEffect } from "/static/shared/effects.js";
+import { loadEffect, loadEffectIndex } from "/static/shared/effects.js";
+import { createCostumePicker } from "/static/display/costumes.js";
 import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 
 const params = new URLSearchParams(location.search);
 const MIRROR = params.get("mirror") !== "0";
 const DEBUG = params.has("debug");
-const EFFECT = params.get("effect") || "mario-cap";
 
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -13,13 +13,45 @@ const statusEl = document.getElementById("status");
 const hud = document.getElementById("hud");
 if (DEBUG) hud.style.display = "block";
 
-let effect = null;
+let effect = null; // the active costume; null = none
 let latest = null; // newest decoded {bitmap, header}; rendering always uses the newest only
 let lastRender = 0;
 let fpsCount = 0, fpsT = performance.now(), fps = 0;
 let lastMsgAt = 0;
 
-loadEffect(EFFECT).then((e) => (effect = e)).catch((e) => console.error("effect load failed", e));
+// Costumes: keyboard switching (1-9, arrows, space, PageUp/PageDown, 0 = none, R = random).
+const banner = document.getElementById("banner");
+loadEffectIndex()
+  .then((names) => {
+    const picker = createCostumePicker({
+      names,
+      load: loadEffect,
+      initial: params.get("effect") || localStorage.getItem("kidsar.effect"),
+      onChange: (e) => {
+        effect = e;
+        lastRender = 0; // redraw the current frame with the new costume
+        if (e) localStorage.setItem("kidsar.effect", e.name);
+        else localStorage.removeItem("kidsar.effect");
+        showBanner(e);
+      },
+    });
+    window.addEventListener("keydown", (ev) => {
+      if (picker.handleKey(ev.key)) ev.preventDefault();
+    });
+  })
+  .catch((e) => console.error("costume list failed to load", e));
+
+let bannerTimer = 0;
+function showBanner(e) {
+  banner.replaceChildren();
+  if (e && e.thumbnail) banner.append(e.thumbnail.cloneNode());
+  const label = document.createElement("span");
+  label.textContent = e ? e.manifest.name : "Sin disfraz";
+  banner.append(label);
+  banner.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => banner.classList.remove("show"), 2000);
+}
 
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws/stream`);
