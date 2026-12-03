@@ -12,6 +12,8 @@ from PIL import Image
 
 from .capture.base import Frame, FrameSource
 from .protocol import FrameHeader, encode_message
+from .timing import PoseScheduler
+from .tracking.tracker import Tracker
 from .vision.base import PoseEstimator
 
 
@@ -25,8 +27,11 @@ class Metrics:
 
 class Pipeline:
     def __init__(self, source: FrameSource, pose: PoseEstimator, jpeg_quality: int = 80,
-                 stale_after_s: float = 1.0):
-        self.source, self.pose = source, pose
+                 stale_after_s: float = 1.0, tracker: Optional[Tracker] = None,
+                 scheduler: Optional[PoseScheduler] = None):
+        self.source, self.pose, self.tracker = source, pose, tracker
+        # Default: model on every frame, published at once (the M0/M1a behaviour).
+        self.scheduler = scheduler or PoseScheduler(pose_fps=0, interpolate=False)
         self.jpeg_quality = jpeg_quality
         self.stale_after_s = stale_after_s
         self.metrics = Metrics()
@@ -38,20 +43,29 @@ class Pipeline:
         self._frame_id = 0
         self._last_frame_at = 0.0
         self._fps_window: list[float] = []
+        self._sched_lock = threading.Lock()
+        self._pose_wake = threading.Event()
+        self._pose_job: Optional[tuple] = None
+        self._last_pose_timing: dict = {}
+        self._pose_thread: Optional[threading.Thread] = None
 
     # --- lifecycle
     def start(self) -> None:
         self.source.start()
         self._last_frame_at = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="pipeline", daemon=True)
+        self._pose_thread = threading.Thread(target=self._pose_worker, name="pose", daemon=True)
+        self._pose_thread.start()
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
         with self._cond:
             self._cond.notify_all()
-        if self._thread:
-            self._thread.join(timeout=2)
+        self._pose_wake.set()
+        for th in (self._thread, self._pose_thread):
+            if th:
+                th.join(timeout=2)
         self.source.stop()
 
     # --- consumers
@@ -87,6 +101,7 @@ class Pipeline:
             frame = self.source.latest()
             now = time.monotonic()
             if frame is None:
+                self._publish_due(now)
                 if now - self._last_frame_at > self.stale_after_s:
                     self.metrics.camera_offline = True
                     self._publish(self._offline_message())
@@ -95,17 +110,62 @@ class Pipeline:
                 continue
             self._last_frame_at = now
             self.metrics.camera_offline = frame.offline
-            t0 = time.perf_counter()
             if frame.offline:
                 self._publish(self._offline_message())
                 continue
-            people = self.pose.estimate(frame.image, now)
+            if self.scheduler.pose_fps <= 0:
+                # Model on every frame: run it inline, so each frame carries its own people.
+                t0 = time.perf_counter()
+                people = self.pose.estimate(frame.image, now)
+                t_pose = time.perf_counter()
+                if self.tracker is not None:
+                    people = self.tracker.update(people, now)
+                timing = {"pose": (t_pose - t0) * 1000, "track": (time.perf_counter() - t_pose) * 1000}
+                with self._sched_lock:
+                    self.scheduler.add((frame, timing), now, people)
+                self._publish_due(time.monotonic())
+                continue
+            # Lower model rate: the model runs in its own thread so a slow inference never stalls the video: frames
+            # keep arriving and going out on time while it works.
+            with self._sched_lock:
+                run_pose = self._pose_job is None and self.scheduler.should_run_pose(now)
+                entry = self.scheduler.add((frame, {} if run_pose else {"pose": 0.0, "track": 0.0}), now,
+                                           pending=run_pose)
+            if run_pose:
+                self._pose_job = (entry, frame, now)
+                self._pose_wake.set()
+            self._publish_due(time.monotonic())
+
+    def _pose_worker(self) -> None:
+        while not self._stop.is_set():
+            if not self._pose_wake.wait(timeout=0.2):
+                continue
+            self._pose_wake.clear()
+            job = self._pose_job
+            if job is None:
+                continue
+            entry, frame, t = job
+            t0 = time.perf_counter()
+            people = self.pose.estimate(frame.image, t)
+            t_pose = time.perf_counter()
+            if self.tracker is not None:
+                people = self.tracker.update(people, t)
+            self._last_pose_timing = {"pose": (t_pose - t0) * 1000, "track": (time.perf_counter() - t_pose) * 1000}
+            entry.frame[1].update(self._last_pose_timing)
+            with self._sched_lock:
+                self.scheduler.resolve(entry, people)
+            self._pose_job = None
+
+    def _publish_due(self, now: float) -> None:
+        with self._sched_lock:
+            ready = self.scheduler.due(now)
+        for (frame, timing), people in ready:
             t1 = time.perf_counter()
             jpeg = self._encode_jpeg(frame)
-            t2 = time.perf_counter()
             self._frame_id += 1
             h, w = frame.image.shape[:2]
-            timing = {"pose": (t1 - t0) * 1000, "encode": (t2 - t1) * 1000,
+            # Frames the model skipped (or hasn't finished) report the newest model timing.
+            timing = {**self._last_pose_timing, **{k: v for k, v in timing.items() if v}, "encode": (time.perf_counter() - t1) * 1000,
                       "age_at_publish": time.time() * 1000 - frame.t_capture_ms}
             self.metrics.last_timing_ms = timing
             self._publish(encode_message(FrameHeader(self._frame_id, frame.t_capture_ms, w, h,
@@ -116,5 +176,6 @@ class Pipeline:
         self.metrics.frames += 1
         self._fps_window.append(now)
         self._fps_window = [t for t in self._fps_window if now - t <= 2.0]
-        if len(self._fps_window) > 1:
-            self.metrics.fps = (len(self._fps_window) - 1) / (self._fps_window[-1] - self._fps_window[0])
+        span = self._fps_window[-1] - self._fps_window[0]
+        if len(self._fps_window) > 1 and span > 0:
+            self.metrics.fps = (len(self._fps_window) - 1) / span

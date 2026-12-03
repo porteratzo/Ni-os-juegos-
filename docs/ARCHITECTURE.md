@@ -1,18 +1,19 @@
 # Niños Juegos: AR party game architecture (v2, camera service integrated)
 
-A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects their bodies, and the TV shows the live video with AR costumes (Mario-style caps, capes, superhero masks) drawn on top.
+A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects their bodies, and the TV shows the live video with AR costumes (6 Bluey and 6 Marvel characters) drawn on top. For Antonio and Alex's party it also runs the show: kids pick a costume by stepping onto it on the floor, a countdown leads to a birthday animation, and a party photo is shared with parents through a QR code.
 
 ## 1. Goals and non-goals
 
 **Goals**
 - Live video on the TV with effects that follow the kids' bodies, at a smooth 30 fps and under ~150 ms end to end.
-- Works offline on a single NUC. No cloud, no accounts.
-- A parent or kid can pick the costume or game from a phone or tablet.
+- Works offline on a single NUC. The one exception is party photos, which are uploaded on purpose so parents can download them (D10); the game keeps working if the internet is down.
+- Kids pick their own costume by stepping onto it on the floor (D11). A grown-up runs the show from the NUC keyboard; a phone remote comes last.
+- A birthday moment: countdown, then a "Feliz cumpleaños Antonio y Alex" animation, then a photo with a QR code to download it.
 - Adding a new costume should be a small, self-contained folder (art plus a few lines of config), not a change to the core.
-- Safe for kids: video never leaves the house, nothing is stored.
+- Safe for kids: live video never leaves the house and is never recorded. Only the party photos are stored, in one private folder (D10).
 
 **Non-goals (for v1)**
-- Multiplayer over the internet, recording or sharing clips, accounts.
+- Multiplayer over the internet, recording or sharing video clips, accounts for guests.
 - Photorealistic 3D cloth simulation.
 
 ## 2. Confirmed inputs
@@ -20,8 +21,8 @@ A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects 
 1. **Camera:** Luxonis OAK, **RVC2, PoE**, run by the existing **`my_depthai` camera service** (DepthAI v3, see §2.1). It is already connected. We consume it as a black box over Redis and do not modify it for v1.
 2. **NUC:** Intel NUC, Ubuntu 24.04, HDMI to the TV.
 3. **Players:** 2 to 4 kids of mixed ages, so multi-person tracking with stable IDs is required from the start.
-4. **Controls v1:** keyboard on the NUC. The phone remote is **decided: later** (after M4); the control WebSocket stays in the design so it is cheap to add.
-5. **Art:** I generate simple original placeholder costumes. You can swap in your own images later by replacing files in an effect folder.
+4. **Controls v1:** keyboard on the NUC. The phone remote is **decided: last** (after the party features and games, omar 2026-12-03); the control WebSocket stays in the design so it is cheap to add.
+5. **Art:** the costume set is **6 Bluey and 6 Marvel characters** (omar, 2026-12-03). These are other people's characters and this repo is public, so their art stays out of git (D12): the repo ships original placeholder art, and the real character images live in a local, git-ignored folder on the NUC.
 
 ### 2.1 What the camera service actually provides (read from `my_depthai`)
 
@@ -135,7 +136,11 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D5 | **Pose first, segmentation later.** | Costumes (hats, capes, masks) only need keypoints. Background replacement and "player cut-out" games need a person mask, which we add as an optional second model. | Starting with segmentation: more costly, not needed for the first fun result. |
 | D6 | **Local only, no persistence.** | Child privacy. The server binds to the LAN only and stores no frames. | n/a |
 | D7 | **Consume the camera over Redis (existing `my_depthai` broker).** See §2.1. | Reuses a tested, self-healing service; process isolation from DepthAI crashes; zero changes to start. | Importing `CameraManager` in-process: ~5-10 ms faster, but a camera fault can crash the game. Kept as a documented fallback adapter. |
-| D8 | **Latest-frame-wins everywhere**: Redis reader, pipeline and WebSocket all drop stale frames. | Latency stays bounded when any stage is slow; a laggy costume is worse than a skipped frame. | Queues with back-pressure: smoother in theory, unbounded delay in practice. |
+| D8 | **Pose at 15 fps with costumes gliding between results; video at 30 fps** (`KIDSAR_POSE_FPS=15`, `KIDSAR_POSE_GLIDE=1`, `kidsar/timing.py`). Picked by omar on 2026-12-03 from side-by-side renders of 10/15/20/30 fps, hold vs glide. | Looked as smooth as running the model on every frame, at half the CPU; even 2-frame cadence (20 fps into 30 gives an uneven 2-1-2-1 hold that reads as jitter). Model runs in its own thread so video never waits on it. | Every frame (30 fps): smoothest data but no CPU headroom (~21 fps achieved on a 4-core test machine). Hold without glide: visible hopping at 10-20 fps. |
+| D9 | **Latest-frame-wins everywhere**: Redis reader, pipeline and WebSocket all drop stale frames. | Latency stays bounded when any stage is slow; a laggy costume is worse than a skipped frame. | Queues with back-pressure: smoother in theory, unbounded delay in practice. |
+| D10 | **Party photos: composited in the browser, saved on the NUC, uploaded to a shared cloud folder, QR code links to the photo.** The display canvas already holds video + costumes + animation, so the photo is exactly what the kids saw. The NUC keeps a local copy first; the upload runs in the background and the QR appears once a link exists. Proposed: a Google Drive folder owned by omar, one unlisted "anyone with the link" file per photo. If the upload fails (no internet), the QR points to the NUC's own page on the home Wi-Fi instead. | Parents scan and download with no app and no account. A local copy means no photo is lost to a flaky connection. | Local-only gallery: private, but parents must join the home Wi-Fi. Email/WhatsApp: needs each parent's contact. |
+| D11 | **Costume pick on the floor.** A key starts a countdown; character icons are drawn as an underlay on the floor area of the TV image (the mirrored camera view), in a grid of 6 tiles (one page = Bluey, another = Marvel; a key flips pages). When the countdown ends, each kid gets the costume of the tile under their feet (midpoint of the ankle keypoints; hips as fallback if ankles are hidden). | Uses the pose we already have, no extra hardware, and kids love stepping on things. 6 tiles fit a 720p floor; 12 would be too small to stand on. | 12 tiles at once (too small). Pointing with a hand (harder for little kids). |
+| D12 | **Character art outside the repo.** Effects load art from `frontend/effects/<name>/` (placeholders, committed) or, if present, from a git-ignored `assets/private/<name>/` folder with the same file names. | Bluey and Marvel art belongs to their owners; a private party is fine, a public AGPL repo is not the place for it. | Committing the art: easy, but publishes it. |
 
 ## 5. Components
 
@@ -179,6 +184,22 @@ Planned effect types, in build order:
 2. **Reactive effects:** coins when a kid jumps, power-up glow when both arms go up, fire when they punch.
 3. **Games:** pop balloons with your hands, "floor is lava" (needs segmentation), dance-pose matching.
 
+### 5.5 Party show (`frontend/display/show/`)
+
+A small state machine in the display app, driven by keys (later by the phone):
+
+```
+live ──C──▶ costume pick (countdown 5-4-3-2-1, floor tiles) ──▶ live, everyone dressed
+live ──B──▶ birthday (countdown 3-2-1 ▶ "¡Feliz cumpleaños Antonio y Alex!" animation
+               ▶ photo taken at the end ▶ QR code + photo on screen ~20 s) ──▶ live
+Esc: back to live from anywhere
+```
+
+- **Countdown:** big numbers with a beep, shared by both flows.
+- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, about 5 s. Drawn on a canvas layer so it lands in the photo too. The names and message are in a config file, not in code.
+- **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server answers with an id, the display polls `GET /api/photo/<id>` for the share link, then draws the QR (generated in the browser, no network needed).
+- **Floor tiles:** the floor area (bottom ~35% of the image, adjustable with a calibration screen) is split into 6 tiles drawn semi-transparent under the kids. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
+
 ## 6. Interface contract (vision service ⇄ browser)
 
 WebSocket `/ws/stream` binary message: `[4-byte big-endian header length][JSON header][JPEG bytes]`.
@@ -207,7 +228,7 @@ Keypoints use one fixed topology (COCO-17 as the common subset), with named indi
 
 WebSocket `/ws/control` JSON messages: `set_effect`, `set_setting`, `state` (server → all clients, so phone and TV stay in sync).
 
-Other endpoints: `GET /` (display), `GET /control`, `GET /health`, `GET /metrics`.
+Other endpoints: `GET /` (display), `GET /control`, `GET /health`, `GET /metrics`, `POST /api/photo` (JPEG body, returns `{id}`), `GET /api/photo/<id>` (`{status: saving|uploading|ready|local_only, url}`), `GET /photos/<id>` (local fallback download page).
 
 ## 7. Performance budget (target 30 fps, ≤150 ms glass-to-glass)
 
@@ -215,11 +236,14 @@ Other endpoints: `GET /` (display), `GET /control`, `GET /health`, `GET /metrics
 |-------|--------|
 | Camera exposure + transport to NUC | ~40 ms (largely fixed by the camera) |
 | Broker JPEG encode + Redis hop + our decode | ≤ 10 ms (720p; to be measured) |
-| Pose inference (720p downscaled to model size) | ≤ 20 ms |
+| Pose inference (720p downscaled to model size) | ≤ 20 ms per run, at 15 runs/s (D8), in its own thread |
+| Glide delay (video held so costumes can blend toward the next result) | ~67 ms = one model interval at 15 fps |
 | Tracking + smoothing | ≤ 2 ms |
 | JPEG encode + WebSocket (localhost) | ≤ 8 ms |
 | Browser decode + draw effects | ≤ 10 ms |
 | TV display | ~20–50 ms (turn on "Game Mode" on the TV) |
+
+**Latency levers (D8).** Gliding costs one model interval of delay on the whole picture. If glass-to-glass feels laggy on the TV: raise the model rate (20 fps = 50 ms delay, needs ~2x the CPU of 10), turn glide off (`KIDSAR_POSE_GLIDE=0`, no delay, costumes hop), or retune the camera frame rate in the `my_depthai` game profile, since a higher camera fps shortens exposure + transport and the hold/glide steps (omar's note, 2026-12-03). Keep the model rate an even divisor of the camera rate (15 of 30, 20 of 60) so the cadence stays even.
 
 Rules to keep this: capture at 720p, run the model on a smaller copy; always process the latest frame and drop the rest; inference on OpenVINO (Intel iGPU) if CPU is not enough; measure every stage and expose it in `/metrics`. **First task of M1 is a benchmark of the camera service at 720p/30** (reusing `benchmark.py` for the camera side, plus a Redis round-trip script here): achieved fps, stream-to-consumer latency, JPEG quality vs. size. Its result decides D7 (Redis vs direct) and the model choice.
 
@@ -276,20 +300,42 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 | Redis stream backlog makes video lag | Reader jumps to newest message, `MAXLEN` ~10, alert via `age_at_publish` in `/metrics`. |
 | Broker publishes cameras serially in one loop, so a second camera could cut fps | One camera for v1; revisit before supporting two. |
 | Camera auto-exposure/auto-framing fights us | Lock exposure and framing in camera settings; document the recommended setup. |
-| Privacy | Local only, no recording, bind to LAN, no outbound calls. |
+| Privacy | Live video local only and never recorded, bind to LAN. The only outbound call is the photo upload (D10), to one private folder; links are unlisted; photos deleted from the cloud after the party (e.g. 30 days). |
+| Party Wi-Fi or internet is down | Photos are saved on the NUC first; the QR falls back to the NUC's own page; upload is retried later. |
+| Kids crowd one tile, or feet are hidden | Tile picked from ankles, hips as fallback; a kid with no tile keeps their current costume; tiles are big (6 per page). |
+| Costume art quality (12 characters) | Placeholders first so the flow works; real art dropped into `assets/private/` without code changes. Tune offsets on a clip of the real kids. |
 
 ## 12. Proposed milestones
 
-1. **M0, skeleton:** repo layout, protocol, `Synthetic` camera, display page drawing a fake skeleton with one hat. Runs anywhere, no Redis.
-2. **M1a, camera link + benchmark:** (needs the approved camera-service changes of §2.1, or runs degraded without them) `RedisCamera` against the live broker, raw video on the TV via the display page, measured fps and latency. Decides D7 and the model budget.
-3. **M1b, pose + tracking:** pose model, tracker, hat follows a real kid on the TV.
-4. **M2, costume system:** manifest-driven attachments, keyboard switching, 4-5 costumes (cap, cape, mask, ...). No control page yet.
-5. **M3, NUC appliance:** systemd units (§9), kiosk, boots straight into the game.
-6. **M4, games:** reactive effects, then segmentation-based games.
-7. **M5, phone remote:** control page and `/ws/control` from a phone.
-8. **M6, camera-side upgrades (in `my_depthai`):** aligned depth stream, device timestamps, optional on-device pose.
+Updated 2026-12-03 (omar): party features come first, phone remote last.
+
+1. **M0, skeleton:** done (PR #2).
+2. **M1a, camera link + benchmark:** done (PR #3); NUC benchmark with the real camera still to run.
+3. **M1b, pose + tracking:** YOLO11n-pose, tracker, 15 fps glide (PR #6).
+4. **M2, costume system:** manifest-driven attachments, keyboard switching (PR #4, 5 placeholder costumes).
+5. **M3, NUC appliance:** setup script, systemd units, kiosk (PR #5). Follow-up: install the `pose-openvino` extra and the pose model.
+6. **M4, costume pack:** 6 Bluey + 6 Marvel costumes as effect folders, art loaded from `assets/private/` (D12), placeholders in git. Two pages of 6 for the picker.
+7. **M5, floor costume picker:** key starts a countdown, floor tiles underlay, each kid gets the tile they stand on (D11, §5.5). Floor calibration screen.
+8. **M6, birthday moment:** shared countdown, "¡Feliz cumpleaños Antonio y Alex!" animation (confetti, balloons, fireworks), names in config.
+9. **M7, party photo + QR:** snapshot at the end of the animation, save on the NUC, upload to the shared folder, QR on screen, local fallback (D10).
+10. **M8, games:** reactive effects (coins on jump, glow with arms up), then segmentation games.
+11. **M9, camera-side upgrades (in `my_depthai`):** aligned depth stream, optional on-device pose.
+12. **M10, phone remote:** control page and `/ws/control`; the same actions as the keys (costume pick, birthday, photo).
+
+M4 to M7 are what the party needs. M5 and M6 can be built in parallel (both need only the countdown); M7 needs M6.
 
 ## 13. Open questions (remaining)
 
-1. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M6 on-device pose and depth.
-2. Run the M1a benchmark on the NUC with the real camera.
+Party features (2026-12-03):
+
+1. **Which 12 characters?** Proposal: Bluey: Bluey, Bingo, Bandit, Chilli, Muffin, Socks. Marvel: Spider-Man, Iron Man, Captain America, Hulk, Thor, Black Panther. Each as a mask/head piece plus a body piece (cape, shield, ears + tail).
+2. **Where do photos go?** Proposal: a Google Drive folder owned by omar (needs a one-time sign-in on the NUC). Alternatives: Google Photos shared album, Dropbox, or local-only on the home Wi-Fi.
+3. **Character art:** who provides it (download/fan art you pick, or drawn)? It stays out of the repo either way (D12).
+4. **Party date**, so the order and scope of M4 to M7 can be sized.
+5. **Photo moment:** one photo at the end of the birthday animation, or also a separate "take photo" key anytime?
+6. Keys: proposal `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page, `Esc` = back to live.
+
+Camera and NUC:
+
+7. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M9 on-device pose and depth.
+8. Run the M1a benchmark on the NUC with the real camera.

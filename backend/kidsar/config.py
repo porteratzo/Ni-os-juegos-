@@ -12,10 +12,17 @@ def _env(name: str, default: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    source: str = "synthetic"  # synthetic | redis
-    # fake: walking stick figures; none: no people (raw video). Default: fake for synthetic,
-    # none for redis, until the real pose model lands in M1b.
+    source: str = "synthetic"  # synthetic | redis | video
+    # fake: walking stick figures; yolo: real pose model + tracker; none: no people (raw video).
+    # Default: fake for synthetic, yolo for redis/video (none if the model file is missing).
     pose: str = ""
+    pose_model: str = ""  # default: models/yolo11n-pose.onnx
+    pose_threads: int = 0  # onnxruntime intra-op threads; 0 = runtime default
+    video_path: str = ""  # for source=video
+    # Model rate and costume gliding (kidsar/timing.py). 15 fps + glide was picked from side-by-side
+    # renders: as smooth as every-frame pose at half the CPU, for ~67 ms extra delay. 0 = every frame.
+    pose_fps: float = 15.0
+    pose_glide: bool = True
     host: str = "127.0.0.1"  # LAN bind is an explicit choice (privacy, D6)
     port: int = 8000
     fps: int = 30
@@ -35,6 +42,11 @@ class Settings:
         return cls(
             source=_env("SOURCE", d.source),
             pose=_env("POSE", d.pose),
+            pose_model=_env("POSE_MODEL", d.pose_model),
+            pose_threads=int(_env("POSE_THREADS", str(d.pose_threads))),
+            video_path=_env("VIDEO", d.video_path),
+            pose_fps=float(_env("POSE_FPS", str(d.pose_fps))),
+            pose_glide=_env("POSE_GLIDE", "1" if d.pose_glide else "0").lower() in ("1", "true", "yes"),
             host=_env("HOST", d.host),
             port=int(_env("PORT", str(d.port))),
             fps=int(_env("FPS", str(d.fps))),

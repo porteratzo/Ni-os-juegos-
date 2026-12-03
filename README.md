@@ -35,7 +35,30 @@ KIDSAR_SOURCE=redis KIDSAR_CAMERA_ID=camera_1 KIDSAR_CAMERA_OUTPUT=preview pytho
 With `KIDSAR_SOURCE=redis` the TV shows the raw camera video with no costumes until the pose model
 lands (M1b). `KIDSAR_POSE=fake` overlays the stick figures for testing.
 
+### Pose and tracking (M1b)
+
+Multi-person pose is YOLO11n-pose (ONNX); the tracker gives each kid a stable ID and smooths jitter.
+
+```bash
+cd backend && pip install -e '.[pose-openvino]'   # on the NUC (Intel); elsewhere '.[pose]'
+pip install -e '.[export]' && python -m kidsar.vision.models fetch   # once: downloads + exports models/yolo11n-pose.onnx
+python -m kidsar.tools.pose_eval clip.mp4 --out review.mp4           # speed + ID stability on any video
+KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stack on a recorded clip
+```
+
+By default the model runs 15 times a second and the costumes glide between its results while the
+video plays at 30 fps (`KIDSAR_POSE_FPS=15`, `KIDSAR_POSE_GLIDE=1`; see D8 in the architecture doc).
+`KIDSAR_POSE_FPS=0` runs it on every frame; `KIDSAR_POSE_GLIDE=0` removes the ~67 ms glide delay.
+
+The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run `fetch` on another
+machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
+and `source=video` use it automatically.
+
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
 is read only in `backend/kidsar/capture/camera_stream_codec.py`.
+
+## License
+
+AGPL-3.0, see [LICENSE](LICENSE). Chosen because the pose model weights (Ultralytics YOLO11n-pose) are AGPL-3.0.

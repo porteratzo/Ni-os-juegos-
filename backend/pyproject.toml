@@ -16,6 +16,11 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest", "httpx", "websockets", "fakeredis>=2.20", "redis>=5"]
 redis = ["redis>=5"]
+# Pose: pick ONE runtime. On the NUC prefer pose-openvino (Intel, ~1.7x faster); they conflict.
+pose = ["onnxruntime>=1.17", "opencv-python-headless>=4.8"]
+pose-openvino = ["onnxruntime-openvino>=1.17", "opencv-python-headless>=4.8"]
+video = ["opencv-python-headless>=4.8"]
+export = ["ultralytics>=8.3", "onnx", "onnxslim"]
 
 [build-system]
 requires = ["setuptools>=68"]
