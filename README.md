@@ -39,6 +39,10 @@ python -m kidsar.tools.pose_eval clip.mp4 --out review.mp4           # speed + I
 KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stack on a recorded clip
 ```
 
+By default the model runs 15 times a second and the costumes glide between its results while the
+video plays at 30 fps (`KIDSAR_POSE_FPS=15`, `KIDSAR_POSE_GLIDE=1`; see D8 in the architecture doc).
+`KIDSAR_POSE_FPS=0` runs it on every frame; `KIDSAR_POSE_GLIDE=0` removes the ~67 ms glide delay.
+
 The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run `fetch` on another
 machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
 and `source=video` use it automatically.

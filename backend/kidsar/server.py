@@ -17,6 +17,7 @@ from .capture.synthetic import SyntheticCamera
 from .capture.video_file import VideoFile
 from .config import Settings
 from .pipeline import Pipeline
+from .timing import PoseScheduler
 from .tracking.tracker import Tracker
 from .vision.fake_pose import FakePose, NoPose
 from .vision.models import DEFAULT_MODEL
@@ -59,7 +60,9 @@ def build_pipeline(s: Settings) -> Pipeline:
         tracker = Tracker()
     else:
         raise RuntimeError(f"unknown pose {pose_name!r} (fake | yolo | none)")
-    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker)
+    # Rate limiting only pays off for the real model; fake/no pose stays on every frame.
+    scheduler = PoseScheduler(s.pose_fps, s.pose_glide) if pose_name == "yolo" else None
+    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler)
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None) -> FastAPI:

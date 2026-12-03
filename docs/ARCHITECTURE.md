@@ -135,6 +135,7 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D5 | **Pose first, segmentation later.** | Costumes (hats, capes, masks) only need keypoints. Background replacement and "player cut-out" games need a person mask, which we add as an optional second model. | Starting with segmentation: more costly, not needed for the first fun result. |
 | D6 | **Local only, no persistence.** | Child privacy. The server binds to the LAN only and stores no frames. | n/a |
 | D7 | **Consume the camera over Redis (existing `my_depthai` broker).** See §2.1. | Reuses a tested, self-healing service; process isolation from DepthAI crashes; zero changes to start. | Importing `CameraManager` in-process: ~5-10 ms faster, but a camera fault can crash the game. Kept as a documented fallback adapter. |
+| D8 | **Pose at 15 fps with costumes gliding between results; video at 30 fps** (`KIDSAR_POSE_FPS=15`, `KIDSAR_POSE_GLIDE=1`, `kidsar/timing.py`). Picked by omar on 2026-12-03 from side-by-side renders of 10/15/20/30 fps, hold vs glide. | Looked as smooth as running the model on every frame, at half the CPU; even 2-frame cadence (20 fps into 30 gives an uneven 2-1-2-1 hold that reads as jitter). Model runs in its own thread so video never waits on it. | Every frame (30 fps): smoothest data but no CPU headroom (~21 fps achieved on a 4-core test machine). Hold without glide: visible hopping at 10-20 fps. |
 | D8 | **Latest-frame-wins everywhere**: Redis reader, pipeline and WebSocket all drop stale frames. | Latency stays bounded when any stage is slow; a laggy costume is worse than a skipped frame. | Queues with back-pressure: smoother in theory, unbounded delay in practice. |
 
 ## 5. Components
@@ -215,11 +216,14 @@ Other endpoints: `GET /` (display), `GET /control`, `GET /health`, `GET /metrics
 |-------|--------|
 | Camera exposure + transport to NUC | ~40 ms (largely fixed by the camera) |
 | Broker JPEG encode + Redis hop + our decode | ≤ 10 ms (720p; to be measured) |
-| Pose inference (720p downscaled to model size) | ≤ 20 ms |
+| Pose inference (720p downscaled to model size) | ≤ 20 ms per run, at 15 runs/s (D8), in its own thread |
+| Glide delay (video held so costumes can blend toward the next result) | ~67 ms = one model interval at 15 fps |
 | Tracking + smoothing | ≤ 2 ms |
 | JPEG encode + WebSocket (localhost) | ≤ 8 ms |
 | Browser decode + draw effects | ≤ 10 ms |
 | TV display | ~20–50 ms (turn on "Game Mode" on the TV) |
+
+**Latency levers (D8).** Gliding costs one model interval of delay on the whole picture. If glass-to-glass feels laggy on the TV: raise the model rate (20 fps = 50 ms delay, needs ~2x the CPU of 10), turn glide off (`KIDSAR_POSE_GLIDE=0`, no delay, costumes hop), or retune the camera frame rate in the `my_depthai` game profile, since a higher camera fps shortens exposure + transport and the hold/glide steps (omar's note, 2026-12-03). Keep the model rate an even divisor of the camera rate (15 of 30, 20 of 60) so the cadence stays even.
 
 Rules to keep this: capture at 720p, run the model on a smaller copy; always process the latest frame and drop the rest; inference on OpenVINO (Intel iGPU) if CPU is not enough; measure every stage and expose it in `/metrics`. **First task of M1 is a benchmark of the camera service at 720p/30** (reusing `benchmark.py` for the camera side, plus a Redis round-trip script here): achieved fps, stream-to-consumer latency, JPEG quality vs. size. Its result decides D7 (Redis vs direct) and the model choice.
 
