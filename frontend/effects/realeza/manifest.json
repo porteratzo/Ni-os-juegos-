@@ -1,0 +1,9 @@
+{
+  "name": "Rey y reina",
+  "thumbnail": "thumb.png",
+  "attachments": [
+    { "image": "cape.png", "anchor": "shoulders", "width": 2.0, "height_per_torso": 1.9,
+      "offset_y": -0.08, "rotate_with": "shoulders" },
+    { "image": "crown.png", "anchor": "head", "width": 1.8, "offset_y": -0.35, "rotate_with": "shoulders" }
+  ]
+}

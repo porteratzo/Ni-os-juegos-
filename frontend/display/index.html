@@ -11,12 +11,19 @@
             flex-direction: column; color: #fff; font: 700 4vw system-ui, sans-serif; background: #12203a; }
   #status small { font-weight: 400; font-size: 1.6vw; opacity: .7; margin-top: 1vw; }
   #hud { position: fixed; top: 8px; left: 8px; color: #0f0; font: 14px monospace; display: none; white-space: pre; }
+  #banner { position: fixed; left: 50%; bottom: 4vh; transform: translate(-50%, 2vh); opacity: 0;
+            transition: opacity .25s, transform .25s; display: flex; align-items: center; gap: 1.5vw;
+            padding: 1vw 2.5vw; border-radius: 3vw; background: rgba(18, 32, 58, .85); color: #fff;
+            font: 700 3.2vw system-ui, sans-serif; pointer-events: none; }
+  #banner.show { opacity: 1; transform: translate(-50%, 0); }
+  #banner img { height: 5vw; }
 </style>
 </head>
 <body>
 <canvas id="c" width="1280" height="720"></canvas>
 <div id="status"><div>Buscando la cámara…</div><small>Un momento, ya casi</small></div>
 <div id="hud"></div>
+<div id="banner"></div>
 <script type="module" src="/static/display/main.js"></script>
 </body>
 </html>
