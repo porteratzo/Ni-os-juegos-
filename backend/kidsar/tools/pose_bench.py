@@ -7,15 +7,15 @@ any machine with OpenVINO; devices that are not present are skipped and listed a
     python -m kidsar.tools.pose_bench prepare       # once: export every model to OpenVINO FP16 + INT8
     python -m kidsar.tools.pose_bench run --clip party.mp4
 
-What `run` measures, per model x precision x device:
-- compile time (first load; the NPU and GPU compile slowly, OpenVINO caches the result)
-- inference latency after warmup: mean / p50 / p95 / p99, plus pre (letterbox) and post (decode, NMS)
-- people found and keypoint difference against the CPU FP16 result of the same model, in pixels of
-  a 1280x720 frame (catches an INT8 or NPU build that is fast but wrong)
-- end-to-end game loop (`--e2e-seconds`, default 8): a 30 fps camera, the model at 15 fps, tracker
-  and smoothing, the game's own PoseScheduler gliding between results, skeleton draw and JPEG
-  encode, paced in real time, with the model in its own thread (as the game runs it) and inline.
-  Reports the real delay on screen, stalls, dropped model slots and per-stage cost.
+Per setting (model x precision x device), about 32 s with the defaults:
+- compile time (first load; the GPU and NPU compile slowly, OpenVINO caches the result)
+- `--warmup-seconds` (10) of back-to-back inferences, then a keypoint check against the CPU FP16
+  result of the same model on 30 frames (catches an INT8 or NPU build that is fast but wrong)
+- `--seconds` (20) of the clip through the game loop: 30 fps camera, model at 15 fps in its own
+  thread, tracker + smoothing, the game's own PoseScheduler gliding between results, skeleton
+  draw and JPEG encode, paced in real time. Every inference in it is timed (mean/p50/p95/p99, plus
+  letterbox and decode/NMS), and it reports the real delay on screen, stalls and dropped model slots.
+Defaults: YOLO26 n/s/m x FP16/INT8 x CPU/GPU/NPU = 18 settings, about 10 minutes.
 
 Results go to bench-results/<host>-<time>/ as summary.md, results.json and results.csv.
 Input size is fixed (static shapes, the NPU needs them): 384x640 by default, as in the game.
@@ -48,10 +48,13 @@ from ..vision.yolo_pose import YoloPose, iou
 
 BENCH_DIR = MODELS_DIR / "bench"
 RESULTS_DIR = Path(__file__).resolve().parents[3] / "bench-results"
-# n = what the game runs today. s and m: a 15 fps model has ~66 ms per result, so a bigger model
+# n = the size the game runs today. s and m: a 15 fps model has ~66 ms per result, so a bigger model
 # may fit on the GPU and buy accuracy. COCO pose mAP50-95: 26n 57.2, 26s 63.0, 26m 68.8
 # (docs.ultralytics.com/tasks/pose); 11n 50.0, 11s 58.9, 11m 64.9 (Ultralytics YOLO11 release table).
-DEFAULT_MODELS = ["yolo11n-pose", "yolo26n-pose", "yolo11s-pose", "yolo26s-pose", "yolo11m-pose", "yolo26m-pose"]
+# Default: YOLO26 only (same cost as YOLO11 at each size, +5-7 AP). Add YOLO11 with
+# --models yolo11n-pose ... to compare with the model the game ships today.
+DEFAULT_MODELS = ["yolo26n-pose", "yolo26s-pose", "yolo26m-pose"]
+ALL_MODELS = ["yolo11n-pose", "yolo26n-pose", "yolo11s-pose", "yolo26s-pose", "yolo11m-pose", "yolo26m-pose"]
 DEFAULT_PRECISIONS = ["fp16", "int8"]
 DEFAULT_DEVICES = ["CPU", "GPU", "NPU"]
 FRAME_W, FRAME_H = 1280, 720  # the camera's game stream
@@ -415,27 +418,29 @@ def run_e2e(infer_people: Callable[[np.ndarray], list[Person]], jpegs: list[byte
 # --------------------------------------------------------------------------- inputs
 
 
-def load_frames(clip: Optional[str], count: int) -> list[np.ndarray]:
-    """RGB 1280x720 frames: spread through a clip, or Ultralytics' bus.jpg sample (has people)."""
+def load_clip(clip: Optional[str], start_s: float, seconds: float, fps: float) -> list[bytes]:
+    """`seconds` of the clip from `start_s`, as 1280x720 JPEGs at the camera rate (what Redis
+    delivers). Without a clip: Ultralytics' bus.jpg sample (has people), repeated."""
     import cv2
 
-    frames: list[np.ndarray] = []
     if clip:
         cap = cv2.VideoCapture(clip)
-        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or count
-        step = max(1, total // count)
-        i = 0
-        while len(frames) < count:
+        src_fps = cap.get(cv2.CAP_PROP_FPS) or fps
+        cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
+        raw: list[np.ndarray] = []
+        while len(raw) < seconds * src_fps:
             ok, bgr = cap.read()
             if not ok:
                 break
-            if i % step == 0:
-                frames.append(_fit(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))
-            i += 1
+            raw.append(bgr)
         cap.release()
-        if not frames:
-            sys.exit(f"could not read frames from {clip}")
-        return frames
+        if not raw:
+            sys.exit(f"could not read frames from {clip} at {start_s:g} s")
+        if len(raw) < seconds * src_fps:
+            print(f"warning: clip has only {len(raw) / src_fps:.1f} s after {start_s:g} s; it will loop")
+        # Resample to the camera rate by time (a 25 or 60 fps clip still plays at real speed).
+        picked = [raw[int(i / fps * src_fps) % len(raw)] for i in range(int(seconds * fps))]
+        return [_jpeg(_fit(cv2.cvtColor(b, cv2.COLOR_BGR2RGB))) for b in picked]
     try:
         from ultralytics.utils import ASSETS
 
@@ -444,9 +449,23 @@ def load_frames(clip: Optional[str], count: int) -> list[np.ndarray]:
         bgr = None
     if bgr is None:
         print("warning: no --clip and no sample image; using noise (decode/NMS cost understated)")
-        rng = np.random.default_rng(0)
-        return [rng.integers(0, 255, (FRAME_H, FRAME_W, 3), np.uint8)]
-    return [_fit(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))]
+        return [_jpeg(np.random.default_rng(0).integers(0, 255, (FRAME_H, FRAME_W, 3), np.uint8))]
+    return [_jpeg(_fit(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))]
+
+
+def decode_some(jpegs: list[bytes], count: int) -> list[np.ndarray]:
+    """Up to `count` frames spread evenly through the clip, decoded to RGB."""
+    import cv2
+
+    idx = sorted({int(i * len(jpegs) / count) for i in range(count)}) if len(jpegs) > count else range(len(jpegs))
+    return [cv2.cvtColor(cv2.imdecode(np.frombuffer(jpegs[i], np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+            for i in idx]
+
+
+def _jpeg(rgb: np.ndarray, quality: int = 80) -> bytes:
+    import cv2
+
+    return cv2.imencode(".jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes()
 
 
 def _fit(rgb: np.ndarray) -> np.ndarray:
@@ -463,10 +482,7 @@ def _fit(rgb: np.ndarray) -> np.ndarray:
 
 
 def to_jpegs(frames: list[np.ndarray], quality: int = 80) -> list[bytes]:
-    import cv2
-
-    return [cv2.imencode(".jpg", cv2.cvtColor(f, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes()
-            for f in frames]
+    return [_jpeg(f, quality) for f in frames]
 
 
 # --------------------------------------------------------------------------- run
@@ -520,8 +536,13 @@ def run(a: argparse.Namespace) -> int:
     print(json.dumps(info, indent=2))
     available = set(core.available_devices)
     imgsz = tuple(a.imgsz)
-    frames = load_frames(a.clip, a.frames)
-    jpegs = to_jpegs(frames)
+    jpegs = load_clip(a.clip, a.start, a.seconds, a.camera_fps)
+    check_frames = decode_some(jpegs, 30)
+    settings = len(a.models) * (len(a.precisions) * len(a.devices) * ("openvino" in a.runtimes)
+                                + len(a.devices) * ("ort" in a.runtimes))
+    est = settings * (a.warmup_seconds + a.seconds * len(a.e2e_modes) + 2)
+    print(f"{settings} settings, about {est / 60:.0f} min if every device is present ({a.warmup_seconds:g} s warmup + "
+          f"{a.seconds:g} s x {len(a.e2e_modes)} mode(s) per setting, plus compile)")
     cache = None if a.no_cache else BENCH_DIR / "_cache"
     if cache:
         cache.mkdir(parents=True, exist_ok=True)
@@ -556,19 +577,15 @@ def run(a: argparse.Namespace) -> int:
                                           else OrtRunner(path, dev, cache))
                         dec = make_decoder(runner.in_h, runner.in_w)
                         row.compile_s = runner.compile_s
-                        for i in range(a.warmup):
-                            estimate(runner, dec, frames[i % len(frames)])
-                        times: dict[str, list[float]] = {"pre": [], "infer": [], "post": []}
-                        outs: list[list[Person]] = []
-                        t_end = time.perf_counter() + a.max_seconds
-                        for i in range(a.iters):
-                            ppl = estimate(runner, dec, frames[i % len(frames)], times)
-                            if i < len(frames):
-                                outs.append(ppl)
-                            if time.perf_counter() > t_end:
-                                break
-                        row.infer, row.pre, row.post = (summarize(times[k]) for k in ("infer", "pre", "post"))
-                        row.total = summarize([p + i + q for p, i, q in zip(times["pre"], times["infer"], times["post"])])
+                        # Warmup: back-to-back inferences on the clip for --warmup-seconds (clocks and
+                        # caches settle; a hot GPU/NPU is what the party gets).
+                        t_end = time.perf_counter() + a.warmup_seconds
+                        i = 0
+                        while time.perf_counter() < t_end:
+                            estimate(runner, dec, check_frames[i % len(check_frames)])
+                            i += 1
+                        # Accuracy check against CPU FP16 on a few frames (well under a second).
+                        outs = [estimate(runner, dec, f) for f in check_frames]
                         row.people = statistics.fmean(len(o) for o in outs)
                         if reference is None and dev == "CPU":
                             reference = outs
@@ -576,23 +593,29 @@ def run(a: argparse.Namespace) -> int:
                             diffs = [keypoint_diff_px(r, g) for r, g in zip(reference, outs)]
                             diffs = [d for d in diffs if not math.isnan(d)]
                             row.kp_diff_px = statistics.fmean(diffs) if diffs else math.nan
-                        print(f"{label}: compile {row.compile_s:5.1f} s  infer p50 {row.infer['p50']:6.1f} "
-                              f"p95 {row.infer['p95']:6.1f} p99 {row.infer['p99']:6.1f} ms  "
-                              f"total p50 {row.total['p50']:6.1f} ms  people {row.people:.1f}  "
-                              f"kp diff {row.kp_diff_px:.1f} px")
-                        if a.e2e_seconds > 0:
-                            row.e2e = {}
-                            for mode in a.e2e_modes:
-                                e = run_e2e(lambda img: estimate(runner, dec, img), jpegs, a.e2e_seconds,
-                                            a.camera_fps, a.model_fps, draw=not a.no_draw, encode=not a.no_encode,
-                                            mode=mode, glide_delay_s=None if a.glide_delay_ms is None
-                                            else a.glide_delay_ms / 1000)
-                                row.e2e[mode] = asdict(e)
-                                print(f"{'':{len(label)}}  e2e {mode:8s}: shown delay p50/p95 "
-                                      f"{e.shown_delay['p50']:.0f}/{e.shown_delay['p95']:.0f} ms (plan "
-                                      f"{e.glide_delay_ms:.0f}), stalled {e.stalled_frames}/{e.published}, "
-                                      f"loop late {e.late_frames}, dropped slots {e.dropped_model_slots}, "
-                                      f"result age p95 {e.result_age['p95']:.1f} ms")
+                        # Measured: --seconds of the clip through the game loop; every inference in
+                        # it is timed, so latency is measured under the real load.
+                        row.e2e = {}
+                        for k, mode in enumerate(a.e2e_modes):
+                            times: dict[str, list[float]] = {"pre": [], "infer": [], "post": []}
+                            e = run_e2e(lambda img: estimate(runner, dec, img, times), jpegs, a.seconds,
+                                        a.camera_fps, a.model_fps, draw=not a.no_draw, encode=not a.no_encode,
+                                        mode=mode, glide_delay_s=None if a.glide_delay_ms is None
+                                        else a.glide_delay_ms / 1000)
+                            row.e2e[mode] = asdict(e)
+                            if k == 0:  # latency columns come from the first (default: threaded) mode
+                                row.infer, row.pre, row.post = (summarize(times[x]) for x in ("infer", "pre", "post"))
+                                row.total = summarize([p + q + r for p, q, r in
+                                                       zip(times["pre"], times["infer"], times["post"])])
+                                print(f"{label}: compile {row.compile_s:5.1f} s  infer p50 {row.infer['p50']:6.1f} "
+                                      f"p95 {row.infer['p95']:6.1f} p99 {row.infer['p99']:6.1f} ms (n={row.infer['n']})  "
+                                      f"total p50 {row.total['p50']:6.1f} ms  people {row.people:.1f}  "
+                                      f"kp diff {row.kp_diff_px:.1f} px")
+                            print(f"{'':{len(label)}}  {mode:8s}: shown delay p50/p95 "
+                                  f"{e.shown_delay['p50']:.0f}/{e.shown_delay['p95']:.0f} ms (plan "
+                                  f"{e.glide_delay_ms:.0f}), stalled {e.stalled_frames}/{e.published}, "
+                                  f"loop late {e.late_frames}, dropped slots {e.dropped_model_slots}, "
+                                  f"result age p95 {e.result_age['p95']:.1f} ms")
                         del runner
                     except Exception as ex:  # noqa: BLE001 - one bad config must not stop the matrix
                         row.status = f"error: {type(ex).__name__}: {str(ex).splitlines()[0][:160]}"
@@ -616,7 +639,7 @@ def summary_markdown(info: dict, rows: list[Row], a: argparse.Namespace) -> str:
     if "onnxruntime" in info:
         lines.append(f"- onnxruntime {info['onnxruntime']}")
     lines.append(f"- input {a.imgsz[0]}x{a.imgsz[1]} (static), frames from {a.clip or 'bus.jpg sample'}, "
-                 f"warmup {a.warmup}, up to {a.iters} timed runs, hint {a.hint}")
+                 f"{a.warmup_seconds:g} s warmup + {a.seconds:g} s measured per setting, hint {a.hint}")
     lines.append(f"- total = letterbox + inference + decode/NMS. Budgets: {budget_model:.1f} ms per model "
                  f"result at {a.model_fps:g} fps, {budget_cam:.1f} ms per camera frame at {a.camera_fps:g} fps.")
     lines.append("- kp diff = mean keypoint distance from the CPU FP16 result of the same model, px at 1280x720.")
@@ -716,16 +739,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     r.add_argument("--runtimes", nargs="+", default=["openvino"], choices=["openvino", "ort"],
                    help="openvino = native API; ort = onnxruntime OpenVINO EP, what the game uses today")
     r.add_argument("--clip", help="video to take frames from (default: Ultralytics bus.jpg sample)")
-    r.add_argument("--frames", type=int, default=30, help="distinct frames taken from the clip")
-    r.add_argument("--warmup", type=int, default=30)
-    r.add_argument("--iters", type=int, default=300)
-    r.add_argument("--max-seconds", type=float, default=30.0, help="cap timed runs per config")
+    r.add_argument("--start", type=float, default=0.0, help="where in the clip the measured part starts (s)")
+    r.add_argument("--warmup-seconds", type=float, default=10.0, help="per setting, before measuring")
+    r.add_argument("--seconds", type=float, default=20.0, help="per setting: clip length run through the game loop")
     r.add_argument("--hint", default="LATENCY", choices=["LATENCY", "THROUGHPUT"])
     r.add_argument("--no-cache", action="store_true", help="no OpenVINO model cache (measure cold compile)")
-    r.add_argument("--e2e-seconds", type=float, default=8.0, help="game-loop run per config; 0 = skip")
     r.add_argument("--camera-fps", type=float, default=30.0)
     r.add_argument("--model-fps", type=float, default=15.0)
-    r.add_argument("--e2e-modes", nargs="+", default=["threaded", "inline"], choices=["threaded", "inline"])
+    r.add_argument("--e2e-modes", nargs="+", default=["threaded"], choices=["threaded", "inline"],
+                   help="threaded = how the game runs; add inline to compare (doubles the measuring time)")
     r.add_argument("--glide-delay-ms", type=float, default=None,
                    help="glide delay behind live (default: the game's, one model interval = 67 ms at 15 fps)")
     r.add_argument("--no-draw", action="store_true")

@@ -68,7 +68,7 @@ def test_e2e_slow_model_stalls_and_drops():
 
 
 def test_summary_markdown_lists_skipped_devices():
-    a = argparse.Namespace(model_fps=15.0, camera_fps=30.0, imgsz=(384, 640), clip=None, warmup=1, iters=1,
+    a = argparse.Namespace(model_fps=15.0, camera_fps=30.0, imgsz=(384, 640), clip=None, warmup_seconds=1, seconds=1,
                            hint="LATENCY")
     ok = pb.Row("yolo11n-pose", "fp16", "CPU", "openvino", compile_s=0.2,
                 infer=pb.summarize([10.0, 12.0]), total=pb.summarize([12.0, 14.0]), people=2, kp_diff_px=0.0)

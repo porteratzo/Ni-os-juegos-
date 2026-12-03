@@ -31,7 +31,7 @@ NPU needs the Intel NPU driver (github.com/intel/linux-npu-driver), and the user
 python -m kidsar.tools.pose_bench prepare
 ```
 
-Downloads YOLO11 and YOLO26 pose in n/s/m sizes and exports each one with a **fixed 384x640 input**
+Downloads YOLO26 pose in n/s/m sizes (add `--models yolo11n-pose ...` for YOLO11) and exports each one with a **fixed 384x640 input**
 (static shapes: the NPU requires them, and that is the game's input size) to:
 
 - OpenVINO IR FP16
@@ -51,9 +51,14 @@ python -m kidsar.tools.pose_bench run --clip party.mp4
 ```
 
 Use a clip with kids in it (people affect decode/NMS time and the accuracy check); without `--clip` it
-uses Ultralytics' bus.jpg sample. The default matrix is 6 models x 2 precisions x 3 devices, each with
-30 warmup runs, up to 300 timed runs, then 8 s of the game loop in two modes: about 20-30 minutes.
-Narrow it with e.g. `--models yolo26n-pose yolo26s-pose --devices GPU NPU --precisions int8`.
+uses Ultralytics' bus.jpg sample. `--start 12` picks where in the clip the 20 s begin.
+
+Each setting gets a 10 s warmup (`--warmup-seconds`) and then 20 s of the clip through the game loop
+(`--seconds`), about 32 s with compiling. The default is YOLO26 n/s/m x FP16/INT8 x CPU/GPU/NPU = 18
+settings, **about 10 minutes**; the tool prints its estimate at the start. Narrow or widen it with e.g.
+`--models yolo26n-pose yolo26s-pose --devices GPU NPU --precisions int8` (2 settings, ~1 min), add YOLO11
+with `--models yolo11n-pose yolo26n-pose ...`, or add `--e2e-modes threaded inline` to also time the
+model inside the loop (doubles the measuring part).
 
 Results: `bench-results/<host>-<time>/summary.md` (tables below), `results.csv`, `results.json`.
 Commit the summary if you want it next to the code.
@@ -64,7 +69,8 @@ Commit the summary if you want it next to the code.
 
 - compile s: first load. The GPU and NPU compile slowly the first time; OpenVINO caches the result in
   `models/bench/_cache` (use `--no-cache` to measure a cold start, which is what a boot costs).
-- infer mean / p50 / p95 / p99: the model alone. total: + letterbox (pre) + decode/NMS (post), i.e.
+- infer mean / p50 / p95 / p99: the model alone, every inference of the 20 s game-loop run (~300 at
+  15 fps), so it is measured under the game's real load, not back-to-back. total: + letterbox (pre) + decode/NMS (post), i.e.
   what one pose result costs the game.
 - max model fps: 1000 / total mean.
 - people, kp diff px: people found, and mean keypoint distance from the CPU FP16 result of the same
@@ -72,13 +78,13 @@ Commit the summary if you want it next to the code.
   number means that build is fast but wrong.
 - fits 15 fps: total p95 under 66.7 ms.
 
-**End-to-end game loop** (30 fps camera, 15 fps model + gliding). It drives the game's own
+**End-to-end game loop** (the same 20 s run: 30 fps camera, 15 fps model + gliding). It drives the game's own
 `PoseScheduler` (`kidsar/timing.py`) in real time: per camera frame, capture (JPEG decode, as frames
 arrive from Redis) -> scheduler; on model slots pose + tracker; every frame the scheduler releases is
 drawn and JPEG-encoded.
 
 - **threaded**: the model runs in its own thread, exactly like `kidsar/pipeline.py` does at a lower
-  model rate. This is the row that matters. **inline**: the model inside the loop, for comparison.
+  model rate. This is the row that matters. **inline**: the model inside the loop, for comparison (only with `--e2e-modes threaded inline`).
 - plan ms: the glide delay (video and costumes shown this far behind live; the game's default is one
   model interval, 67 ms at 15 fps). shown p50/p95: the delay that really happened.
 - **stalled**: frames that went out more than one camera frame later than planned. The glide waits for
@@ -98,9 +104,10 @@ From the research doc ([Pose models on Lunar Lake](https://claude.ai/artifact/Uc
 Ultralytics' Core Ultra 7 258V numbers for YOLO26n *detection* put the Arc iGPU at ~3.3 ms, the CPU
 ~17 ms and the NPU ~24 ms. Pose costs about the same as detection. On the 4-core cloud Xeon used for
 development (full table: [bench-results/example-cloud-xeon-4core](../bench-results/example-cloud-xeon-4core/summary.md)),
-the n models take ~11 ms per inference on CPU with native OpenVINO, s ~19 ms, m ~30 ms; onnxruntime's
-OpenVINO provider (today's game path) is 1.7-3.5x slower than native OpenVINO for the same model. n and
-s hold the 15 fps glide with no stalls there; m stalls on 7-15% of frames, so m is a GPU-only option.
+measured inside the game loop, the n models take ~14-15 ms per inference on CPU with native OpenVINO,
+s ~23-25 ms, m ~39-45 ms; onnxruntime's OpenVINO provider (today's game path) is 1.4-3x slower than
+native OpenVINO for the same model. n and s hold the 15 fps glide with almost no stalls there; m
+stalls on 3-19% of frames, so m is a GPU-only option. That run (18 settings) took 9.3 minutes.
 
 Accuracy of the candidates (COCO keypoints mAP50-95 at 640, Ultralytics): YOLO26n 57.2, YOLO26s 63.0,
 YOLO26m 68.8 ([docs.ultralytics.com/tasks/pose](https://docs.ultralytics.com/tasks/pose)); YOLO11n 50.0,
