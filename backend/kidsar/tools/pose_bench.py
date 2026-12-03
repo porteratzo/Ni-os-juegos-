@@ -12,9 +12,10 @@ What `run` measures, per model x precision x device:
 - inference latency after warmup: mean / p50 / p95 / p99, plus pre (letterbox) and post (decode, NMS)
 - people found and keypoint difference against the CPU FP16 result of the same model, in pixels of
   a 1280x720 frame (catches an INT8 or NPU build that is fast but wrong)
-- end-to-end game loop (`--e2e-seconds`, default 8): a 30 fps camera, the model on every 2nd frame
-  (15 fps), tracker + One-Euro smoothing, gliding between the last two results, skeleton draw and
-  JPEG encode, paced in real time. Reports per-frame cost and late frames against 33.3 ms.
+- end-to-end game loop (`--e2e-seconds`, default 8): a 30 fps camera, the model at 15 fps, tracker
+  and smoothing, the game's own PoseScheduler gliding between results, skeleton draw and JPEG
+  encode, paced in real time, with the model in its own thread (as the game runs it) and inline.
+  Reports the real delay on screen, stalls, dropped model slots and per-stage cost.
 
 Results go to bench-results/<host>-<time>/ as summary.md, results.json and results.csv.
 Input size is fixed (static shapes, the NPU needs them): 384x640 by default, as in the game.
@@ -246,132 +247,106 @@ def keypoint_diff_px(ref: list[Person], got: list[Person], w: int = FRAME_W, h: 
 # --------------------------------------------------------------------------- game loop pieces
 
 
-class Glide:
-    """Show the tracked people `delay` seconds in the past, interpolated between model results.
-
-    This is the "15 fps model + gliding" setting: the model runs at 15 fps; every camera frame is
-    drawn one model step late so a costume can glide from the previous result to the next one.
-    A person missing from either neighbouring result is shown as-is from the one that has them.
-    """
-
-    def __init__(self, delay: float):
-        self.delay = delay
-        self.snaps: list[tuple[float, dict[int, Person]]] = []
-
-    def push(self, t: float, people: list[Person]) -> None:
-        self.snaps.append((t, {p.id: p for p in people}))
-        cutoff = t - 2 * self.delay - 1.0
-        while len(self.snaps) > 2 and self.snaps[1][0] < cutoff:
-            self.snaps.pop(0)
-
-    def at(self, t_now: float) -> list[Person]:
-        t = t_now - self.delay
-        if not self.snaps:
-            return []
-        if t <= self.snaps[0][0]:
-            return list(self.snaps[0][1].values())
-        for (ta, a), (tb, b) in zip(self.snaps, self.snaps[1:]):
-            if ta <= t <= tb:
-                f = 0.0 if tb == ta else (t - ta) / (tb - ta)
-                out = []
-                for pid in sorted(set(a) | set(b)):
-                    if pid in a and pid in b:
-                        out.append(_lerp_person(a[pid], b[pid], f))
-                    else:
-                        out.append(a.get(pid) or b[pid])
-                return out
-        return list(self.snaps[-1][1].values())
-
-
-def _lerp_person(a: Person, b: Person, f: float) -> Person:
-    kps = [Keypoint(ka.x + (kb.x - ka.x) * f, ka.y + (kb.y - ka.y) * f, kb.c if f >= 0.5 else ka.c)
-           for ka, kb in zip(a.keypoints, b.keypoints)]
-    box = tuple(x + (y - x) * f for x, y in zip(a.bbox, b.bbox))
-    return Person(id=b.id, score=b.score, bbox=box, keypoints=kps)  # type: ignore[arg-type]
-
-
 @dataclass
 class E2EResult:
-    mode: str  # inline | threaded
+    mode: str  # threaded (what the game does at a lower model rate) | inline
     camera_fps: float
     model_fps: float
     seconds: float
-    glide_delay_ms: float = 0.0  # how far behind live the costumes (and video) are shown
+    glide_delay_ms: float = 0.0  # planned delay: video + costumes shown this far behind live
     frames: int = 0
-    late_frames: int = 0  # loop frames that missed their camera slot
-    starved_frames: int = 0  # threaded: frames shown while the result to glide toward wasn't ready
-    dropped_model_frames: int = 0  # threaded: model frames skipped because the model was still busy
+    published: int = 0
+    late_frames: int = 0  # camera frames picked up over half a frame late (the loop is falling behind)
+    model_runs: int = 0
+    dropped_model_slots: int = 0  # model slots skipped because the model was still busy
+    stalled_frames: int = 0  # published more than one camera frame later than planned (a visible hitch)
     achieved_fps: float = 0.0
     busy_pct: float = 0.0  # loop work time / wall time (the model thread not included when threaded)
-    stages: dict = field(default_factory=dict)  # stage -> summary
-    model_frame_total: dict = field(default_factory=dict)  # loop time of frames that ran the model
+    stages: dict = field(default_factory=dict)  # stage -> summary, ms
+    model_frame_total: dict = field(default_factory=dict)  # loop time of iterations that ran the model inline
     other_frame_total: dict = field(default_factory=dict)
-    result_age: dict = field(default_factory=dict)  # threaded: frame read -> tracked result ready, ms
+    shown_delay: dict = field(default_factory=dict)  # frame arrival -> published, ms
+    result_age: dict = field(default_factory=dict)  # frame arrival -> tracked result ready, ms
 
 
 def run_e2e(infer_people: Callable[[np.ndarray], list[Person]], jpegs: list[bytes], seconds: float,
             camera_fps: float = 30.0, model_fps: float = 15.0, draw: bool = True, encode: bool = True,
-            realtime: bool = True, mode: str = "threaded",
-            glide_delay_s: Optional[float] = None) -> E2EResult:
-    """Simulated game loop at `camera_fps` with the model at `model_fps` and gliding.
+            mode: str = "threaded", glide_delay_s: Optional[float] = None) -> E2EResult:
+    """The game loop, driven by the game's own PoseScheduler (kidsar/timing.py), paced in real time.
 
-    Per camera frame: capture (JPEG decode, as frames arrive from Redis) -> on model frames:
-    pose + tracker -> glide (one model step behind) -> draw skeletons (server-side stand-in for
-    the browser's costume draw) -> JPEG encode.
+    Per camera frame (arriving every 1/camera_fps): capture (JPEG decode, as frames come from
+    Redis) -> scheduler.add; on model slots the model + tracker run, then scheduler.resolve ->
+    every frame the scheduler releases is drawn (skeletons, a server-side stand-in for the
+    browser's costumes) and JPEG-encoded.
 
-    mode "inline": the model runs inside the loop, so a model frame pays for it (simplest code;
-    fits only if a model frame stays under one camera slot). mode "threaded": the model runs in
-    its own thread on every model frame while the loop keeps 30 fps; it fits if the model keeps
-    up (no dropped model frames) and its results arrive before the glide needs them (no starved
-    frames). Paced in real time; a late frame resyncs the clock (no catch-up burst).
+    mode "threaded" mirrors kidsar/pipeline.py at a lower model rate: the model runs in its own
+    thread and a slot is skipped if it is still busy. Mode "inline" runs the model inside the
+    loop (simpler; a model frame then has to fit one camera slot).
+    A frame published more than one camera frame later than the planned glide delay is "stalled":
+    the video and costumes visibly hitch while the glide waits for a model result.
     """
     import threading
 
     import cv2
     from PIL import Image
 
+    from ..timing import PoseScheduler
     from .pose_eval import draw as draw_people
 
-    stride = max(1, round(camera_fps / model_fps))
     period = 1.0 / camera_fps
-    step = stride * period
-    # Inline, results are always ready, so one model step of delay is enough. Threaded, the model
-    # result also needs time to arrive, so by default show one more camera frame of delay.
-    delay = glide_delay_s if glide_delay_s is not None else (step if mode == "inline" else step + period)
-    tracker, glide = Tracker(), Glide(delay=delay)
-    res = E2EResult(mode, camera_fps, camera_fps / stride, seconds, glide_delay_ms=delay * 1000)
-    names = ("capture", "pose", "track", "glide", "draw", "encode")
+    sched = PoseScheduler(model_fps, interpolate=True, delay_s=glide_delay_s)
+    tracker = Tracker()
+    res = E2EResult(mode, camera_fps, model_fps, seconds, glide_delay_ms=sched.delay_s * 1000)
+    names = ("capture", "pose", "track", "draw", "encode")
     st: dict[str, list[float]] = {k: [] for k in names}
     model_tot: list[float] = []
     other_tot: list[float] = []
+    shown: list[float] = []
     ages: list[float] = []
     lock = threading.Lock()
-    job: list = []  # threaded: [(t_cam, image, t_read)] single slot
-    wake, idle, stop = threading.Event(), threading.Event(), threading.Event()
-    idle.set()
-    latest_t = [-1.0]
+    job: list = []  # single slot: (entry, image, t_arrival)
+    wake, stop = threading.Event(), threading.Event()
+    slots_seen: set[int] = set()
 
-    def model_step(t_cam: float, img: np.ndarray) -> None:
+    def model_step(entry, img: np.ndarray, t: float) -> None:
         a = time.perf_counter()
         people = infer_people(img)
         b = time.perf_counter()
-        tracked = tracker.update(people, t_cam)
+        tracked = tracker.update(people, t)
         c = time.perf_counter()
         with lock:
-            glide.push(t_cam, tracked)
-            latest_t[0] = t_cam
+            sched.resolve(entry, tracked)
             st["pose"].append((b - a) * 1000)
             st["track"].append((c - b) * 1000)
+            ages.append((time.monotonic() - t) * 1000)
+            res.model_runs += 1
 
     def worker() -> None:
         while not stop.is_set():
             if not wake.wait(0.05):
                 continue
             wake.clear()
-            t_cam, img, t_read = job.pop()
-            model_step(t_cam, img)
-            ages.append((time.perf_counter() - t_read) * 1000)
-            idle.set()
+            if job:
+                model_step(*job[0])
+                job.clear()
+
+    def publish_due(now: float) -> None:
+        with lock:
+            ready = sched.due(now)
+        for (img, t_arr), _people in ready:
+            a = time.perf_counter()
+            canvas = draw_people(img, _people) if draw else img
+            b = time.perf_counter()
+            if encode:
+                Image.fromarray(canvas).save(io.BytesIO(), format="JPEG", quality=80)
+            c = time.perf_counter()
+            st["draw"].append((b - a) * 1000)
+            st["encode"].append((c - b) * 1000)
+            d = (time.monotonic() - t_arr) * 1000
+            shown.append(d)
+            if d > (sched.delay_s + period) * 1000 + 1.0:
+                res.stalled_frames += 1
+            res.published += 1
 
     th = None
     if mode == "threaded":
@@ -380,66 +355,59 @@ def run_e2e(infer_people: Callable[[np.ndarray], list[Person]], jpegs: list[byte
     n = int(seconds * camera_fps)
     work = 0.0
     wall0 = time.perf_counter()
-    deadline = wall0
     for i in range(n):
-        t_cam = i * period
+        # Wait for this frame's arrival, releasing due frames meanwhile (as the game loop does).
+        arrival = wall0 + i * period
+        while (left := arrival - time.perf_counter()) > 0:
+            time.sleep(min(left, 0.002))
+            a = time.perf_counter()
+            publish_due(time.monotonic())
+            work += time.perf_counter() - a
+        if time.perf_counter() - arrival > period / 2:
+            res.late_frames += 1  # picked up half a frame or more late: the loop is falling behind
         t0 = time.perf_counter()
+        now = time.monotonic()
         img = cv2.cvtColor(cv2.imdecode(np.frombuffer(jpegs[i % len(jpegs)], np.uint8), cv2.IMREAD_COLOR),
                            cv2.COLOR_BGR2RGB)
         t1 = time.perf_counter()
-        is_model = i % stride == 0
-        if is_model and mode == "inline":
-            model_step(t_cam, img)
-        elif is_model:
-            if idle.is_set():
-                idle.clear()
-                job.append((t_cam, img, t1))
+        slots_seen.add(int(now * model_fps))
+        ran_inline = False
+        if mode == "inline":
+            with lock:
+                run = sched.should_run_pose(now)
+                entry = sched.add((img, now), now, pending=run)
+            if run:
+                model_step(entry, img, now)
+                ran_inline = True
+        else:
+            with lock:
+                run = not job and sched.should_run_pose(now)  # same rule as kidsar/pipeline.py
+                entry = sched.add((img, now), now, pending=run)
+            if run:
+                job.append((entry, img, now))
                 wake.set()
-            else:
-                res.dropped_model_frames += 1
+        t2 = time.perf_counter()
+        publish_due(time.monotonic())
         t3 = time.perf_counter()
-        with lock:
-            # The glide shows time t_cam - delay, between the two model results around it; the
-            # later of the two must already exist, or the costume stalls (a "starved" frame).
-            t_show = t_cam - glide.delay
-            if mode == "threaded" and t_show > 0:
-                need = math.ceil(t_show / step - 1e-9) * step
-                if latest_t[0] < need - 1e-9:
-                    res.starved_frames += 1
-            shown = glide.at(t_cam)
-        t4 = time.perf_counter()
-        canvas = draw_people(img, shown) if draw else img
-        t5 = time.perf_counter()
-        if encode:
-            buf = io.BytesIO()
-            Image.fromarray(canvas).save(buf, format="JPEG", quality=80)
-        t6 = time.perf_counter()
         st["capture"].append((t1 - t0) * 1000)
-        st["glide"].append((t4 - t3) * 1000)
-        st["draw"].append((t5 - t4) * 1000)
-        st["encode"].append((t6 - t5) * 1000)
-        total = (t6 - t0) * 1000
-        (model_tot if is_model else other_tot).append(total)
-        work += t6 - t0
-        if realtime:
-            deadline += period
-            now = time.perf_counter()
-            if now > deadline:
-                res.late_frames += 1
-                deadline = now
-            else:
-                time.sleep(deadline - now)
+        (model_tot if ran_inline else other_tot).append((t3 - t0) * 1000)
+        work += t3 - t0
+    end = time.perf_counter() + sched.delay_s + 0.5  # drain what is still queued
+    while time.perf_counter() < end:
+        publish_due(time.monotonic())
+        time.sleep(0.002)
     wall = time.perf_counter() - wall0
+    stop.set()
     if th is not None:
-        idle.wait(2.0)
-        stop.set()
         th.join(timeout=2.0)
     res.frames = n
-    res.achieved_fps = n / wall if wall else 0.0
-    res.busy_pct = 100.0 * work / wall if wall else 0.0
+    res.dropped_model_slots = max(0, len(slots_seen) - res.model_runs)
+    res.achieved_fps = res.published / wall if wall else 0.0
+    res.busy_pct = 100.0 * work / (n * period) if n else 0.0
     res.stages = {k: summarize(v) for k, v in st.items()}
     res.model_frame_total = summarize(model_tot)
     res.other_frame_total = summarize(other_tot)
+    res.shown_delay = summarize(shown)
     res.result_age = summarize(ages)
     return res
 
@@ -620,11 +588,11 @@ def run(a: argparse.Namespace) -> int:
                                             mode=mode, glide_delay_s=None if a.glide_delay_ms is None
                                             else a.glide_delay_ms / 1000)
                                 row.e2e[mode] = asdict(e)
-                                print(f"{'':{len(label)}}  e2e {mode:8s}: frame p95 model/other "
-                                      f"{e.model_frame_total['p95']:.1f}/{e.other_frame_total['p95']:.1f} ms, "
-                                      f"late {e.late_frames}/{e.frames}, starved {e.starved_frames}, "
-                                      f"dropped {e.dropped_model_frames}, result age p95 "
-                                      f"{e.result_age.get('p95', math.nan):.1f} ms")
+                                print(f"{'':{len(label)}}  e2e {mode:8s}: shown delay p50/p95 "
+                                      f"{e.shown_delay['p50']:.0f}/{e.shown_delay['p95']:.0f} ms (plan "
+                                      f"{e.glide_delay_ms:.0f}), stalled {e.stalled_frames}/{e.published}, "
+                                      f"loop late {e.late_frames}, dropped slots {e.dropped_model_slots}, "
+                                      f"result age p95 {e.result_age['p95']:.1f} ms")
                         del runner
                     except Exception as ex:  # noqa: BLE001 - one bad config must not stop the matrix
                         row.status = f"error: {type(ex).__name__}: {str(ex).splitlines()[0][:160]}"
@@ -668,34 +636,36 @@ def summary_markdown(info: dict, rows: list[Row], a: argparse.Namespace) -> str:
     e2e_rows = [r for r in rows if r.e2e]
     if e2e_rows:
         lines += ["", f"## End-to-end game loop: camera {a.camera_fps:g} fps, model {a.model_fps:g} fps + gliding", "",
-                  "Per camera frame: capture (JPEG decode) + glide + draw + encode, plus pose + tracker on model "
-                  "frames. **inline**: the model runs inside the loop, so a model frame pays for it. **threaded**: "
-                  "the model runs in its own thread and the loop only hands it frames.", "",
-                  f"- late = loop frames that missed their {budget_cam:.1f} ms slot (stutter).",
-                  "- dropped = model frames skipped because the model was still busy (model can't keep "
-                  f"{a.model_fps:g} fps).",
-                  "- starved = frames where the result the costume glides toward had not arrived yet (costume "
-                  "stalls for a frame). Fix by a longer glide delay (`--glide-delay-ms`), at the cost of lag.",
-                  "- delay = how far behind live the costumes and video are shown. result age = frame read -> "
-                  "tracked result ready.",
-                  "- draw + encode are a server-side stand-in: in the game the browser draws costumes and the "
-                  "camera JPEG is passed through, so real frames cost less than shown here.", "",
-                  "| model | prec | device | runtime | mode | delay ms | model frame p50 | p95 | other frame p95 "
-                  "| result age p95 | capture p50 | pose p50 | track p50 | draw p50 | encode p50 | late | dropped "
-                  "| starved | busy % |",
+                  "Drives the game's own PoseScheduler (kidsar/timing.py) in real time. Per camera frame: capture "
+                  "(JPEG decode), scheduler; on model slots pose + tracker; every released frame is drawn and "
+                  "encoded. **threaded** = model in its own thread, as kidsar/pipeline.py does; **inline** = "
+                  "model inside the loop.", "",
+                  "- plan ms: glide delay (video + costumes shown this far behind live). shown p50/p95: what it "
+                  "really was, frame arrival -> published.",
+                  "- stalled: frames published more than one camera frame later than planned (visible hitch: "
+                  "the glide waited for a slow model result). Want 0.",
+                  f"- loop late: camera frames picked up over {budget_cam / 2:.0f} ms after they arrived (loop falling behind). dropped slots: model "
+                  f"slots skipped because the model was busy (model can't keep {a.model_fps:g} fps).",
+                  "- result age: frame arrival -> tracked result ready.",
+                  "- draw + encode are a server-side stand-in (in the game the browser draws costumes and the "
+                  "camera JPEG passes through), so real frames cost less than shown.", "",
+                  "| model | prec | device | runtime | mode | plan ms | shown p50 | shown p95 | stalled "
+                  "| result age p95 | dropped slots | loop late | inline model frame p95 | capture p50 | pose p50 "
+                  "| track p50 | draw p50 | encode p50 | loop busy % |",
                   "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in e2e_rows:
             for mode, e in r.e2e.items():
                 s = e["stages"]
-                n = max(1, e["frames"])
+                n = max(1, e["published"])
                 lines.append(
                     f"| {r.model} | {r.precision} | {r.device} | {r.runtime} | {mode} | {_f(e['glide_delay_ms'], 0)} "
-                    f"| {_f(e['model_frame_total']['p50'])} | {_f(e['model_frame_total']['p95'])} "
-                    f"| {_f(e['other_frame_total']['p95'])} | {_f(e['result_age'].get('p95', math.nan))} "
-                    f"| {_f(s['capture']['p50'])} | {_f(s['pose']['p50'])} | {_f(s['track']['p50'], 2)} "
-                    f"| {_f(s['draw']['p50'])} | {_f(s['encode']['p50'])} "
-                    f"| {e['late_frames']} ({100 * e['late_frames'] / n:.0f}%) | {e['dropped_model_frames']} "
-                    f"| {e['starved_frames']} ({100 * e['starved_frames'] / n:.0f}%) | {_f(e['busy_pct'], 0)} |")
+                    f"| {_f(e['shown_delay']['p50'], 0)} | {_f(e['shown_delay']['p95'], 0)} "
+                    f"| {e['stalled_frames']} ({100 * e['stalled_frames'] / n:.0f}%) "
+                    f"| {_f(e['result_age']['p95'])} | {e['dropped_model_slots']} "
+                    f"| {e['late_frames']} ({100 * e['late_frames'] / max(1, e['frames']):.0f}%) "
+                    f"| {_f(e['model_frame_total']['p95'])} | {_f(s['capture']['p50'])} | {_f(s['pose']['p50'])} "
+                    f"| {_f(s['track']['p50'], 2)} | {_f(s['draw']['p50'])} | {_f(s['encode']['p50'])} "
+                    f"| {_f(e['busy_pct'], 0)} |")
     return "\n".join(lines) + "\n"
 
 
@@ -706,19 +676,19 @@ def write_results(out_dir: Path, info: dict, rows: list[Row], a: argparse.Namesp
         w = csv.writer(fh)
         w.writerow(["model", "precision", "device", "runtime", "status", "compile_s", "infer_mean", "infer_p50",
                     "infer_p95", "infer_p99", "total_p50", "total_p95", "people", "kp_diff_px",
-                    "e2e_mode", "e2e_delay_ms", "e2e_model_frame_p95", "e2e_other_frame_p95", "e2e_result_age_p95",
-                    "e2e_late_frames", "e2e_dropped_model_frames", "e2e_starved_frames", "e2e_frames"])
+                    "e2e_mode", "e2e_plan_delay_ms", "e2e_shown_delay_p50", "e2e_shown_delay_p95", "e2e_stalled",
+                    "e2e_published", "e2e_result_age_p95", "e2e_dropped_model_slots", "e2e_loop_late", "e2e_frames"])
         for r in rows:
             g = lambda d, k: d.get(k, math.nan) if d else math.nan  # noqa: E731
             base = [r.model, r.precision, r.device, r.runtime, r.status, r.compile_s, g(r.infer, "mean"),
                     g(r.infer, "p50"), g(r.infer, "p95"), g(r.infer, "p99"), g(r.total, "p50"), g(r.total, "p95"),
                     r.people, r.kp_diff_px]
             if not r.e2e:
-                w.writerow(base + [""] * 9)
+                w.writerow(base + [""] * 10)
             for mode, e in (r.e2e or {}).items():
-                w.writerow(base + [mode, e["glide_delay_ms"], g(e["model_frame_total"], "p95"),
-                                   g(e["other_frame_total"], "p95"), g(e["result_age"], "p95"), e["late_frames"],
-                                   e["dropped_model_frames"], e["starved_frames"], e["frames"]])
+                w.writerow(base + [mode, e["glide_delay_ms"], g(e["shown_delay"], "p50"), g(e["shown_delay"], "p95"),
+                                   e["stalled_frames"], e["published"], g(e["result_age"], "p95"),
+                                   e["dropped_model_slots"], e["late_frames"], e["frames"]])
     (out_dir / "summary.md").write_text(summary_markdown(info, rows, a))
 
 
@@ -757,7 +727,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     r.add_argument("--model-fps", type=float, default=15.0)
     r.add_argument("--e2e-modes", nargs="+", default=["threaded", "inline"], choices=["threaded", "inline"])
     r.add_argument("--glide-delay-ms", type=float, default=None,
-                   help="costume/video delay behind live (default: one model step inline, + one camera frame threaded)")
+                   help="glide delay behind live (default: the game's, one model interval = 67 ms at 15 fps)")
     r.add_argument("--no-draw", action="store_true")
     r.add_argument("--no-encode", action="store_true")
     r.add_argument("--out", help="results folder (default bench-results/<host>-<time>)")

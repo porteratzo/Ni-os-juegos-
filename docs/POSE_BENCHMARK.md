@@ -72,16 +72,23 @@ Commit the summary if you want it next to the code.
   number means that build is fast but wrong.
 - fits 15 fps: total p95 under 66.7 ms.
 
-**End-to-end game loop** (30 fps camera, 15 fps model + gliding), per camera frame: capture (JPEG
-decode, as frames arrive from Redis) -> pose + tracker (model frames) -> glide -> draw -> JPEG encode.
+**End-to-end game loop** (30 fps camera, 15 fps model + gliding). It drives the game's own
+`PoseScheduler` (`kidsar/timing.py`) in real time: per camera frame, capture (JPEG decode, as frames
+arrive from Redis) -> scheduler; on model slots pose + tracker; every frame the scheduler releases is
+drawn and JPEG-encoded.
 
-- **threaded**: the model runs in its own thread, the loop keeps 30 fps. This is the realistic setup.
-  Read *dropped* (the model couldn't keep 15 fps) and *starved* (a costume stalled because the
-  result it glides toward hadn't arrived).
-- **inline**: the model runs inside the loop; a model frame must fit one 33 ms slot or it is *late*.
-- delay ms: how far behind live the video and costumes are shown. Inline needs one model step (67
-  ms). Threaded needs one more camera frame by default (100 ms), because the next result must exist
-  before the glide reaches it. Try `--glide-delay-ms 67` on a fast device to see if it holds.
+- **threaded**: the model runs in its own thread, exactly like `kidsar/pipeline.py` does at a lower
+  model rate. This is the row that matters. **inline**: the model inside the loop, for comparison.
+- plan ms: the glide delay (video and costumes shown this far behind live; the game's default is one
+  model interval, 67 ms at 15 fps). shown p50/p95: the delay that really happened.
+- **stalled**: frames that went out more than one camera frame later than planned. The glide waits for
+  the next model result, so a slow result shows up as a hitch of the whole picture. Want 0. If a
+  device stalls, try a longer `--glide-delay-ms` (more lag, no hitches) or a smaller model.
+- dropped slots: model slots skipped because the model was still busy (it can't keep 15 fps).
+- result age p95: frame arrival -> tracked result ready. For a stall-free glide at the default delay,
+  this needs to stay under about 67 ms + 33 ms.
+- loop late: camera frames the loop picked up more than half a frame (17 ms) after they arrived,
+  i.e. the loop itself is falling behind.
 - draw and encode are a server-side stand-in (skeletons drawn with OpenCV, frame re-encoded); in the
   game the browser draws costumes and the camera JPEG passes through, so real frames are cheaper.
 

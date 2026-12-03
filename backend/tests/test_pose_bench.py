@@ -2,6 +2,7 @@
 
 import argparse
 import math
+import time
 
 import numpy as np
 import pytest
@@ -23,24 +24,6 @@ def test_summarize_percentiles():
     assert oak_pose_bench.pct([1.0, 2.0, 3.0], 50) == 2.0
 
 
-def test_glide_interpolates_one_step_behind():
-    g = pb.Glide(delay=2 / 30)
-    g.push(0.0, [person(1, 0.2)])
-    g.push(2 / 30, [person(1, 0.4)])
-    mid = g.at(3 / 30)  # shows t = 1/30, halfway between the two results
-    assert mid[0].keypoints[0].x == pytest.approx(0.3)
-    assert g.at(4 / 30)[0].keypoints[0].x == pytest.approx(0.4)
-    assert g.at(0.0)[0].keypoints[0].x == pytest.approx(0.2)  # before the first result: hold it
-
-
-def test_glide_person_in_one_result_only_is_shown_as_is():
-    g = pb.Glide(delay=0.0)
-    g.push(0.0, [person(1, 0.2)])
-    g.push(1.0, [person(1, 0.4), person(2, 0.8)])
-    ids = {p.id: p.keypoints[0].x for p in g.at(0.5)}
-    assert ids == {1: pytest.approx(0.3), 2: pytest.approx(0.8)}
-
-
 def test_keypoint_diff_px_matches_people_by_box():
     ref = [person(0, 0.2), person(0, 0.7)]
     got = [person(0, 0.7 + 1 / 1280), person(0, 0.2)]  # swapped order, one shifted 1 px
@@ -49,7 +32,7 @@ def test_keypoint_diff_px_matches_people_by_box():
 
 
 @pytest.mark.parametrize("mode", ["inline", "threaded"])
-def test_e2e_loop_runs_and_counts(mode):
+def test_e2e_loop_runs_the_game_scheduler(mode):
     pytest.importorskip("cv2")
     frame = np.full((pb.FRAME_H, pb.FRAME_W, 3), 90, np.uint8)
     jpegs = pb.to_jpegs([frame])
@@ -59,13 +42,29 @@ def test_e2e_loop_runs_and_counts(mode):
         calls.append(img.shape)
         return [person(0, 0.3 + 0.01 * len(calls))]
 
-    r = pb.run_e2e(infer, jpegs, seconds=0.5, camera_fps=30, model_fps=15, realtime=(mode == "threaded"),
-                   mode=mode)
-    assert r.frames == 15 and r.model_fps == 15
-    assert len(calls) + r.dropped_model_frames == 8  # every 2nd frame goes to the model
+    r = pb.run_e2e(infer, jpegs, seconds=1.0, camera_fps=30, model_fps=15, mode=mode)
+    # every frame comes out, except the last one or two still waiting for a model result at the end
+    assert r.frames == 30 and r.published >= 28
+    # ~15 of 30 fps; frame-time jitter near a slot boundary can add a run (scheduler slots are wall-clock)
+    assert 14 <= r.model_runs <= 20 and r.model_runs == len(calls)
     assert calls[0] == (pb.FRAME_H, pb.FRAME_W, 3)
-    assert r.stages["capture"]["n"] == 15
-    assert r.glide_delay_ms == pytest.approx(1000 * (2 / 30 if mode == "inline" else 3 / 30))
+    assert r.glide_delay_ms == pytest.approx(1000 / 15)
+    assert r.shown_delay["p50"] >= r.glide_delay_ms - 1  # shown one model interval behind live
+    assert r.stalled_frames <= 2  # instant model: no hitches (allow scheduler jitter on a busy CI box)
+
+
+def test_e2e_slow_model_stalls_and_drops():
+    pytest.importorskip("cv2")
+    jpegs = pb.to_jpegs([np.full((pb.FRAME_H, pb.FRAME_W, 3), 90, np.uint8)])
+
+    def slow(img):
+        time.sleep(0.1)  # slower than the 66 ms a 15 fps model gets
+        return [person(0, 0.5)]
+
+    r = pb.run_e2e(slow, jpegs, seconds=1.0, camera_fps=30, model_fps=15, mode="threaded", draw=False,
+                   encode=False)
+    assert r.dropped_model_slots > 0 and r.stalled_frames > 0
+    assert r.late_frames <= 2  # threaded: the loop itself keeps up
 
 
 def test_summary_markdown_lists_skipped_devices():
