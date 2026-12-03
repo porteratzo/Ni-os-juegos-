@@ -54,6 +54,11 @@ The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run
 machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
 and `source=video` use it automatically.
 
+### On the NUC (M3)
+
+One script sets up Redis, the camera broker, boot services and the fullscreen TV page:
+`sudo scripts/setup-nuc.sh --camera-ip <camera IP>`. Guide and test steps: [docs/NUC_SETUP.md](docs/NUC_SETUP.md).
+
 Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `backend/kidsar/config.py`.
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
