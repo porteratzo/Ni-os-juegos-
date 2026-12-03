@@ -97,7 +97,10 @@ drawn and JPEG-encoded.
 From the research doc ([Pose models on Lunar Lake](https://claude.ai/artifact/UcMXPSH43GMp5MsM8rhQ7p)):
 Ultralytics' Core Ultra 7 258V numbers for YOLO26n *detection* put the Arc iGPU at ~3.3 ms, the CPU
 ~17 ms and the NPU ~24 ms. Pose costs about the same as detection. On the 4-core cloud Xeon used for
-development, YOLO11n-pose FP16 runs ~10 ms inference (~11 ms total) on CPU, YOLO11s-pose ~20 ms.
+development (full table: [bench-results/example-cloud-xeon-4core](../bench-results/example-cloud-xeon-4core/summary.md)),
+the n models take ~11 ms per inference on CPU with native OpenVINO, s ~19 ms, m ~30 ms; onnxruntime's
+OpenVINO provider (today's game path) is 1.7-3.5x slower than native OpenVINO for the same model. n and
+s hold the 15 fps glide with no stalls there; m stalls on 7-15% of frames, so m is a GPU-only option.
 
 Accuracy of the candidates (COCO keypoints mAP50-95 at 640, Ultralytics): YOLO26n 57.2, YOLO26s 63.0,
 YOLO26m 68.8 ([docs.ultralytics.com/tasks/pose](https://docs.ultralytics.com/tasks/pose)); YOLO11n 50.0,
