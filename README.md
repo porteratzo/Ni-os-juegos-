@@ -11,9 +11,16 @@ protocol to a display page that draws a cap on each head.
 cd backend && pip install -e '.[dev]'
 python -m kidsar.server            # http://127.0.0.1:8000/   (add ?debug for fps/latency/skeleton)
 python -m pytest                   # backend tests
-node --test frontend/tests/attachments.test.mjs   # frontend geometry tests
+node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker)
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
+
+### Costumes (M2)
+
+Five placeholder costumes: Gorra roja, Superhéroe (cape + mask), Mago, Rey y reina, Gatito.
+On the TV page: **1-5** pick a costume, **→ / Space / PageDown** next, **← / PageUp** previous,
+**R** random, **0** no costume. A presenter clicker works as a remote. The choice is remembered
+across reloads; `?effect=mago` forces one. How to add one: [docs/ADDING_A_COSTUME.md](docs/ADDING_A_COSTUME.md).
 
 ### With the real camera (M1a)
 
