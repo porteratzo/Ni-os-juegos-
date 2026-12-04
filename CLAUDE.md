@@ -60,7 +60,9 @@ thinks. Standing behaviors and procedures:
     lists and decisions already marked `✅`. If a new policy decision turns up while executing, add
     it as a `⬜` row, skip only that item (mark dependents as blocked, don't guess), and keep
     executing everything else. Report all parked items together when the work is done. Stop the
-    whole run only for destructive/irreversible or outward-facing actions (push, PR, deleting data).
+    whole run only for destructive/irreversible or outward-facing actions (merging a PR, pushing to
+    `main`, deleting data). Pushing to your own working branch and opening a PR for review do not
+    need a stop (D13).
 
 - **Decision format: every decision put to the PM uses the same structure**, so it can be answered
   without reading the code:

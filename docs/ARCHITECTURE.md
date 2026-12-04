@@ -141,6 +141,7 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D10 | **Party photos: composited in the browser, saved on the NUC, uploaded to a shared cloud folder, QR code links to the photo.** The display canvas already holds video + costumes + animation, so the photo is exactly what the kids saw. The NUC keeps a local copy first; the upload runs in the background and the QR appears once a link exists. Proposed: a Google Drive folder owned by omar, one unlisted "anyone with the link" file per photo. If the upload fails (no internet), the QR points to the NUC's own page on the home Wi-Fi instead. | Parents scan and download with no app and no account. A local copy means no photo is lost to a flaky connection. | Local-only gallery: private, but parents must join the home Wi-Fi. Email/WhatsApp: needs each parent's contact. |
 | D11 | **Costume pick on the floor.** A key starts a countdown; character icons are drawn as an underlay on the floor area of the TV image (the mirrored camera view), in a grid of 6 tiles (one page = Bluey, another = Marvel; a key flips pages). When the countdown ends, each kid gets the costume of the tile under their feet (midpoint of the ankle keypoints; hips as fallback if ankles are hidden). | Uses the pose we already have, no extra hardware, and kids love stepping on things. 6 tiles fit a 720p floor; 12 would be too small to stand on. | 12 tiles at once (too small). Pointing with a hand (harder for little kids). |
 | D12 | **Character art outside the repo.** Effects load art from `frontend/effects/<name>/` (placeholders, committed) or, if present, from a git-ignored `assets/private/<name>/` folder with the same file names. | Bluey and Marvel art belongs to their owners; a private party is fine, a public AGPL repo is not the place for it. | Committing the art: easy, but publishes it. |
+| D13 | **Threads push to their own branch and open PRs without asking; merging, pushing to `main` and deleting data need omar's explicit go-ahead.** Approved by omar on 2026-12-04 (Q7, option B). | Keeps work moving while omar is away; a PR cannot change `main` until he merges it. | Pausing before every push or PR (safest, but stalls work while he is away). |
 
 ## 5. Components
 
@@ -341,6 +342,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q4 | Party date (sizes the order and scope of M4 to M7) | n/a, a fact only you have | ⬜ awaiting your decision |
 | Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
 | Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
+| Q7 | Do threads stop before pushing or opening a PR? | B: stop only for merge, `main`, deletes | ✅ approved — B (D13) |
 
 ### Q1. Which 12 characters?
 
@@ -410,3 +412,15 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   - **B. Your own mapping.**
 - **Recommendation:** A.
 - **Status:** ⬜ awaiting your decision
+
+### Q7. Stop before pushing or opening a PR?
+
+- **Background:** `CLAUDE.md` said to stop the whole run for "push, PR", while project threads
+  routinely push to their own branch and open a PR for review.
+- **Options:**
+  - **A. Keep it as written:** every thread pauses before it pushes or opens a PR. Pros: safest.
+    Cons: work stalls while you are away.
+  - **B. Stop only for merging, pushing to `main`, or deleting data.** Pros: threads keep opening
+    PRs; you still approve every merge. Cons: more PRs to review.
+- **Recommendation:** B, a PR cannot change `main` until you merge it.
+- **Status:** ✅ approved — B (2026-12-04, recorded as D13)
