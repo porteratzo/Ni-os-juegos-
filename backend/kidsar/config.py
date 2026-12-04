@@ -35,6 +35,10 @@ class Settings:
     camera_id: str = "camera_1"
     camera_output: str = "preview"
     stale_after_s: float = 1.0
+    # Floor calibration (D14), written by POST /api/floor/calibrate.
+    floor_file: str = "~/.local/share/kidsar/floor.json"
+    # Party photos (D10): saved here first; nothing is uploaded until a destination is chosen (Q2).
+    photo_dir: str = "~/.local/share/kidsar/photos"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -58,4 +62,6 @@ class Settings:
             camera_id=_env("CAMERA_ID", d.camera_id),
             camera_output=_env("CAMERA_OUTPUT", d.camera_output),
             stale_after_s=float(_env("STALE_AFTER_S", str(d.stale_after_s))),
+            floor_file=_env("FLOOR_FILE", d.floor_file),
+            photo_dir=_env("PHOTO_DIR", d.photo_dir),
         )
