@@ -54,6 +54,31 @@ The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run
 machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
 and `source=video` use it automatically.
 
+### Party show: floor costume picker, birthday animation, photo (M5-M7)
+
+Built, but not on keys yet (key choice is Q6 in the architecture doc). To try it, open
+`http://localhost:8000/?demo=pick` or `?demo=birthday`, or in the browser console run
+`kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
+
+- **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
+  tile they stand on. A keyboard costume change dresses everyone the same again.
+- **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
+  fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
+- **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
+  Nothing is uploaded yet: where photos go is still open (Q2, Q10).
+
+### Floor calibration (ArUco tags)
+
+```bash
+python scripts/print_tags.py                          # floor_tags.pdf: print at 100%, matte paper
+# lay the 4 tags at the corners of the play area (any order), camera running, then:
+curl -X POST http://localhost:8000/api/floor/calibrate
+```
+
+The play area is saved to `KIDSAR_FLOOR_FILE` (default `~/.local/share/kidsar/floor.json`), so the
+tags can be picked up. Recalibrate if the camera moves. Without a calibration the picker uses the
+bottom 35% of the picture. Needs OpenCV (`pip install -e '.[pose]'` or `'.[video]'`).
+
 ### On the NUC (M3)
 
 One script sets up Redis, the camera broker, boot services and the fullscreen TV page:

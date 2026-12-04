@@ -189,25 +189,25 @@ Planned effect types, in build order:
 
 ### 5.5 Party show (`frontend/display/show/`)
 
-A small state machine in the display app, driven by keys (later by the phone):
+A small state machine in the display app (`show.js`), driven by keys once Q6 is decided (later by the phone). Built 2026-12-04; until Q6, start it from the browser console (`kidsar.show.pick()`, `.birthday()`, `.cancel()`) or with `?demo=pick` / `?demo=birthday`. Letters below are the Q6 proposal, not bound yet:
 
 ```
 live ──C──▶ costume pick (countdown 5-4-3-2-1, floor tiles) ──▶ live, everyone dressed
 live ──B──▶ birthday (countdown 3-2-1 ▶ "¡Feliz cumpleaños Antonio y Alex!" animation
-               ▶ photo taken at the end ▶ QR code + photo on screen ~20 s) ──▶ live
+               ▶ photo taken 5 s in ▶ QR code ~20 s, or "¡Foto guardada!" ~4 s) ──▶ live
 Esc: back to live from anywhere
 ```
 
 - **Countdown:** big numbers with a beep, shared by both flows.
-- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, about 5 s. Drawn on a canvas layer so it lands in the photo too. The names and message are in a config file, not in code.
-- **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server answers with an id, the display polls `GET /api/photo/<id>` for the share link, then draws the QR (generated in the browser, no network needed).
-- **Floor tiles:** the play area found by floor calibration (D14; without it, the bottom ~35% of the image, adjustable on screen) is split into 6 tiles in floor coordinates and drawn semi-transparent under the kids, warped to the floor's perspective. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
+- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, 6 s. Drawn on the same canvas so it lands in the photo too. Just before the photo the title shrinks into a banner along the top edge, and balloons only rise along the sides, so faces stay clear. Names, message and timings are in `frontend/display/show/party.json`, not in code.
+- **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server saves it first (`kidsar/photos.py`, `KIDSAR_PHOTO_DIR`), then, if an uploader is configured, uploads in the background. The display polls `GET /api/photo/<id>` and draws the QR from `GET /api/photo/<id>/qr.svg` (made on the NUC, no network needed) once a share link exists. No uploader ships yet (Q2, Q10), so today the TV says "¡Foto guardada!".
+- **Floor tiles:** the play area found by floor calibration (D14; without it, the bottom ~35% of the image; an on-screen adjuster is backlog B3) is split into 6 tiles in floor coordinates and drawn semi-transparent under the kids, warped to the floor's perspective. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
 
 ### 5.6 Tags (`backend/kidsar/tags/`)
 
-- `floor.py`: one-shot detection of the 4 corner tags, homography, save/load `floor.json`, and `image_to_floor` / `floor_to_image` helpers (also exported to the frontend as the 3x3 matrix in the stream header).
+- `floor.py` (built): one-shot detection of the 4 corner tags in any order, sorted into a play-area quad, saved to `KIDSAR_FLOOR_FILE` and sent with every frame. The display builds the perspective mapping from the quad (`frontend/display/show/floor.js`), mirrored for the TV.
 - `props.py`: per-frame tag detection, prop pose (4 corners, centre, angle, size), short hold when lost, nearest-wrist owner.
-- `scripts/print_tags.py`: writes a printable PDF of the floor tags (0-3) and prop tags (10-29) at the right size, with labels.
+- `scripts/print_tags.py` (built, floor tags only): printable A4 PDF, one 15 cm tag per page. Prop tags (10-29) come with M8.
 
 ## 6. Interface contract (vision service ⇄ browser)
 
@@ -229,7 +229,7 @@ WebSocket `/ws/stream` binary message: `[4-byte big-endian header length][JSON h
     }
   ],
   "props": [ { "tag": 12, "kind": "hammer", "corners": [[0.41,0.30],[0.47,0.31],[0.46,0.37],[0.40,0.36]], "owner": 3 } ],  // D15
-  "floor": { "h": [/* 3x3 image->floor homography, row-major */] },                          // D14, null if not calibrated
+  "floor": { "quad": [[0.30,0.50],[0.75,0.50],[0.95,0.97],[0.08,0.97]] },  // D14: back-left, back-right, front-right, front-left (camera image); null if not calibrated
   "camera_offline": false,           // true when the broker sent a fallback frame; no people then
   "timing_ms": { "redis_decode": 6, "pose": 14, "track": 1, "age_at_publish": 55 }
 }
@@ -356,6 +356,9 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
 | Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
 | Q7 | Do threads stop before pushing or opening a PR? | B: stop only for merge, `main`, deletes | ✅ approved — B (D13) |
+| Q8 | Which magic props, and are they needed for the party? | A: shield + Mjölnir, after the party features | ⬜ awaiting your decision |
+| Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ⬜ awaiting your decision |
+| Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ⬜ awaiting your decision |
 
 ### Q1. Which 12 characters?
 
@@ -437,3 +440,48 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     PRs; you still approve every merge. Cons: more PRs to review.
 - **Recommendation:** B, a PR cannot change `main` until you merge it.
 - **Status:** ✅ approved — B (2026-12-04, recorded as D13)
+
+### Q8. Magic props: which ones, and when?
+
+- **Background:** D15 plans ArUco tags on cardboard props, drawn as character props (M8). Nothing is
+  built yet; prop tags and art depend on the character list (Q1).
+- **Options:**
+  - **A. Two props, after the party features (M4-M7):** Captain America shield and Mjölnir. Pros:
+    the two most recognizable props, cheap to make. Cons: other characters get none.
+  - **B. One prop per Marvel character** (shield, Mjölnir, web shooter as a wrist tag, Black
+    Panther claws, Iron Man repulsor glow, Hulk fists). Pros: everyone gets one. Cons: ~3x the art
+    and tuning; wrist tags are small and blur.
+  - **C. Skip props for the party** (backlog). Pros: focus on M4-M7. Cons: no props on the day.
+- **Recommendation:** A; props are a bonus, and M4-M7 come first.
+- **Status:** ⬜ awaiting your decision
+
+### Q9. Floor tags after calibration
+
+- **Background:** Floor calibration (D14, built: `POST /api/floor/calibrate`) only needs the 4 tags
+  once; the play area is saved. If the camera is bumped, the saved area no longer matches the floor.
+- **Options:**
+  - **A. Pick them up after calibrating.** Pros: clean floor, nothing to trip on. Cons: if the
+    camera moves, lay them again and recalibrate (one request, ~1 minute).
+  - **B. Leave them under a play mat** (or taped at the corners) all party. Pros: recalibrate any
+    time in a second; later a "camera moved" check could run automatically. Cons: tags must stay
+    visible, so not under an opaque mat; kids may peel them.
+- **Recommendation:** A, the camera is fixed for the party.
+- **Status:** ⬜ awaiting your decision
+
+### Q10. Photo downloads over the home Wi-Fi
+
+- **Background:** D10 plans a local fallback: if the cloud upload (Q2) fails, the QR points to the
+  NUC itself. But the server listens only on 127.0.0.1 (`backend/kidsar/config.py`, `host`;
+  `deploy/kidsar.env`), so phones cannot reach it. Built so far: photos are saved on the NUC and the
+  TV says "¡Foto guardada!"; no QR appears until a share link exists.
+- **Options:**
+  - **A. A second, photos-only listener on the home network** (e.g. port 8001, serving only
+    `/photos/<unguessable id>`), with the QR pointing to `http://<NUC IP>:8001/...`. Pros: works
+    with no internet; the game and video stay on 127.0.0.1. Cons: guests must join the home Wi-Fi;
+    anyone on that Wi-Fi with the link can open that photo.
+  - **B. Bind the whole server to the LAN.** Pros: simplest. Cons: exposes the live video page on
+    the Wi-Fi (against D6).
+  - **C. Keep today's behavior: no local downloads,** cloud only (Q2). Pros: nothing exposed. Cons:
+    no QR when the internet is down.
+- **Recommendation:** A, it keeps the live video private and still works offline.
+- **Status:** ⬜ awaiting your decision
