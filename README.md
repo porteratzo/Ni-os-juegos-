@@ -1,6 +1,6 @@
 # Ni-os-juegos-
 
-AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md). Working rules for Claude: [CLAUDE.md](CLAUDE.md).
 
 ## Status: M0 skeleton (no camera, no Redis, runs anywhere)
 

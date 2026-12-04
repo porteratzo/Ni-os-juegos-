@@ -327,18 +327,86 @@ Updated 2026-12-03 (omar): party features come first, phone remote last.
 
 M4 to M7 are what the party needs. M5 and M6 can be built in parallel (both need only the countdown); M7 needs M6.
 
-## 13. Open questions (remaining)
+## 13. Decisions needed from you
 
-Party features (2026-12-03):
+How to answer: reply by number (e.g. "Q1 recommended, Q4 B"). A recommendation is not an approval;
+rows stay `⬜` until you answer. Rules: `CLAUDE.md`, "Decision gate". Camera/NUC to-dos that used
+to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2).
 
-1. **Which 12 characters?** Proposal: Bluey: Bluey, Bingo, Bandit, Chilli, Muffin, Socks. Marvel: Spider-Man, Iron Man, Captain America, Hulk, Thor, Black Panther. Each as a mask/head piece plus a body piece (cape, shield, ears + tail).
-2. **Where do photos go?** Proposal: a Google Drive folder owned by omar (needs a one-time sign-in on the NUC). Alternatives: Google Photos shared album, Dropbox, or local-only on the home Wi-Fi.
-3. **Character art:** who provides it (download/fan art you pick, or drawn)? It stays out of the repo either way (D12).
-4. **Party date**, so the order and scope of M4 to M7 can be sized.
-5. **Photo moment:** one photo at the end of the birthday animation, or also a separate "take photo" key anytime?
-6. Keys: proposal `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page, `Esc` = back to live.
+| ID | Decision | Recommended | Status |
+|----|----------|-------------|--------|
+| Q1 | Which 12 characters (6 Bluey + 6 Marvel)? | A: the list below | ⬜ awaiting your decision |
+| Q2 | Where do party photos go? | A: Google Drive folder owned by omar | ⬜ awaiting your decision |
+| Q3 | Who provides the character art? | Open, depends on your time | ⬜ awaiting your decision |
+| Q4 | Party date (sizes the order and scope of M4 to M7) | n/a, a fact only you have | ⬜ awaiting your decision |
+| Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
+| Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
 
-Camera and NUC:
+### Q1. Which 12 characters?
 
-7. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M9 on-device pose and depth.
-8. Run the M1a benchmark on the NUC with the real camera.
+- **Background:** M4 (costume pack) needs 6 Bluey + 6 Marvel costumes (decided 2026-12-03), two
+  pages of 6 for the floor picker (D11). Which characters is still open.
+- **Options:**
+  - **A. Bluey:** Bluey, Bingo, Bandit, Chilli, Muffin, Socks. **Marvel:** Spider-Man, Iron Man,
+    Captain America, Hulk, Thor, Black Panther. Each as a mask/head piece plus a body piece (cape,
+    shield, ears + tail). Pros: the best-known characters, distinct silhouettes. Cons: may not match
+    the kids' actual favourites.
+  - **B. Your own list.** Pros: matches what Antonio and Alex like. Cons: needs your input first.
+- **Recommendation:** A as the default, B if the kids have favourites not on it.
+- **Status:** ⬜ awaiting your decision
+
+### Q2. Where do party photos go?
+
+- **Background:** M7 saves a photo at the end of the birthday animation and shows a QR code so
+  parents download theirs (D10). The upload target is not chosen.
+- **Options:**
+  - **A. Google Drive folder owned by omar**, one unlisted "anyone with the link" file per photo.
+    Pros: no app or account for parents. Cons: one-time Google sign-in on the NUC; needs internet.
+  - **B. Google Photos shared album.** Pros: nice viewing. Cons: the API is more restrictive for
+    per-photo links.
+  - **C. Dropbox.** Pros: simple share links. Cons: another account to set up.
+  - **D. Local only, on the home Wi-Fi.** Pros: most private, no setup. Cons: parents must join the
+    Wi-Fi to download.
+- **Recommendation:** A, with D as the automatic fallback when the upload fails (already in D10).
+- **Status:** ⬜ awaiting your decision
+
+### Q3. Character art: who provides it?
+
+- **Background:** The Bluey and Marvel art stays out of the repo either way (D12, loaded from
+  `assets/private/`). Someone has to supply the images.
+- **Options:**
+  - **A. You pick downloads/fan art** and drop them in `assets/private/<name>/`. Pros: best
+    likeness. Cons: your time to collect 12 sets.
+  - **B. Drawn/generated simple art.** Pros: no collection work. Cons: weaker likeness.
+- **Recommendation:** close call; A if you have the time, otherwise B.
+- **Status:** ⬜ awaiting your decision
+
+### Q4. Party date
+
+- **Background:** Sizes the order and scope of M4 to M7 (the party-critical milestones).
+- **Options:** none, this is a fact only you have.
+- **Recommendation:** n/a.
+- **Status:** ⬜ awaiting your decision
+
+### Q5. Photo moment
+
+- **Background:** M7 takes one photo at the end of the birthday animation (M6).
+- **Options:**
+  - **A. Only at the end of the birthday animation.** Pros: simplest, one QR moment. Cons: one
+    photo for the whole party.
+  - **B. Also a "take photo" key anytime.** Pros: photos of every costume round. Cons: small extra
+    work (same snapshot + QR path, new key).
+- **Recommendation:** B, the extra cost is small because it reuses the M7 path.
+- **Status:** ⬜ awaiting your decision
+
+### Q6. Keys for the party features
+
+- **Background:** v1 control is the keyboard (phone remote is last, M10). Keys `1`-`5`, arrows,
+  `R` and `0` are already used for costumes (README).
+- **Options:**
+  - **A. Proposal:** `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page,
+    `Esc` = back to live. Pros: mnemonic. Cons: `Space` today means "next costume" and a presenter
+    clicker sends it, so its meaning would change during the picker.
+  - **B. Your own mapping.**
+- **Recommendation:** A.
+- **Status:** ⬜ awaiting your decision
