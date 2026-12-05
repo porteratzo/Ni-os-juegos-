@@ -27,6 +27,7 @@ video = ["opencv-python-headless>=4.8"]
 # Party photos to Google Drive (KIDSAR_PHOTO_SHARE=drive, docs/PHOTO_SHARING.md).
 drive = ["google-api-python-client>=2.100", "google-auth-oauthlib>=1.0", "google-auth-httplib2>=0.2"]
 export = ["ultralytics>=8.3", "onnx", "onnxslim"]
+compare = ["pycocotools", "opencv-python-headless>=4.8"]  # tools/pose_compare (COCO AP)
 # Pose benchmark (kidsar.tools.pose_bench): OpenVINO runtime for CPU/GPU/NPU + ultralytics/nncf to
 # export FP16/INT8 models. Add onnxruntime-openvino for `--runtimes ort`. OAK path: depthai, depthai-nodes.
 bench = ["openvino>=2025.0", "nncf>=2.14", "ultralytics>=8.3.200", "onnx", "onnxslim", "opencv-python-headless>=4.8"]

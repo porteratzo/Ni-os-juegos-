@@ -8,7 +8,7 @@ import pytest
 
 from kidsar.protocol import NUM_KEYPOINTS
 from kidsar.vision.models import DEFAULT_MODEL
-from kidsar.vision.yolo_pose import YoloPose, nms
+from kidsar.vision.yolo_pose import YoloPose, nms, to_rows
 
 
 def _bare(in_w=640, in_h=384):
@@ -60,6 +60,23 @@ def test_max_people_cap():
 def test_nms_keeps_best_first():
     boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11], [50, 50, 60, 60]], float)
     assert nms(boxes, np.array([0.5, 0.9, 0.7]), 0.5) == [1, 2]
+
+
+def test_end2end_rows_decode_without_nms():
+    """YOLO26's default export: (N, 57) x0 y0 x1 y1 score cls kps, already de-duplicated."""
+    p = _bare()
+    kps = np.tile([320, 192, 0.9], NUM_KEYPOINTS)
+    e2e = np.stack([
+        np.concatenate([[270, 92, 370, 292, 0.9, 0], kps]),
+        np.concatenate([[272, 93, 371, 291, 0.8, 0], kps]),  # overlapping: kept, the model already de-duplicated
+        np.concatenate([[0, 0, 10, 10, 0.1, 0], kps]),  # padding row below threshold
+    ])
+    rows = to_rows(e2e)
+    assert rows.shape == (3, 5 + 3 * NUM_KEYPOINTS)
+    assert rows[0, :5] == pytest.approx([320, 192, 100, 200, 0.9])
+    people = p._decode(rows, 640, 384, 1.0, 0, 0, nms_needed=False)
+    assert [round(x.score, 1) for x in people] == [0.9, 0.8]
+    assert people[0].bbox == pytest.approx((270 / 640, 92 / 384, 370 / 640, 292 / 384))
 
 
 MODEL = Path(os.environ.get("KIDSAR_POSE_MODEL", DEFAULT_MODEL))

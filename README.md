@@ -45,6 +45,7 @@ Multi-person pose is YOLO11n-pose (ONNX); the tracker gives each kid a stable ID
 cd backend && pip install -e '.[pose-openvino]'   # on the NUC (Intel); elsewhere '.[pose]'
 pip install -e '.[export]' && python -m kidsar.vision.models fetch   # once: downloads + exports models/yolo11n-pose.onnx
 python -m kidsar.tools.pose_eval clip.mp4 --out review.mp4           # speed + ID stability on any video
+python -m kidsar.tools.pose_compare video --models A.onnx B.onnx clip.mp4 --render cmp.mp4   # model quality, see docs/POSE_QUALITY.md
 KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stack on a recorded clip
 ```
 
