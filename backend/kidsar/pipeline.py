@@ -48,6 +48,9 @@ class Pipeline:
         self._pose_job: Optional[tuple] = None
         self._last_pose_timing: dict = {}
         self._pose_thread: Optional[threading.Thread] = None
+        # Floor play area sent with every frame (D14); set by the server from the saved calibration.
+        self.floor: Optional[list[tuple[float, float]]] = None
+        self._last_image = None  # newest camera image, for one-shot jobs such as floor calibration
 
     # --- lifecycle
     def start(self) -> None:
@@ -77,6 +80,10 @@ class Pipeline:
             if self._latest and self._latest[0] > last_id:
                 return self._latest
             return None
+
+    def latest_image(self):
+        """Newest camera image (RGB numpy array), or None before the first frame."""
+        return self._last_image
 
     # --- loop
     def _encode_jpeg(self, frame: Frame) -> bytes:
@@ -113,6 +120,7 @@ class Pipeline:
             if frame.offline:
                 self._publish(self._offline_message())
                 continue
+            self._last_image = frame.image
             if self.scheduler.pose_fps <= 0:
                 # Model on every frame: run it inline, so each frame carries its own people.
                 t0 = time.perf_counter()
@@ -169,7 +177,7 @@ class Pipeline:
                       "age_at_publish": time.time() * 1000 - frame.t_capture_ms}
             self.metrics.last_timing_ms = timing
             self._publish(encode_message(FrameHeader(self._frame_id, frame.t_capture_ms, w, h,
-                                                     people=people, timing_ms=timing), jpeg))
+                                                     people=people, timing_ms=timing, floor=self.floor), jpeg))
             self._tick_fps(now)
 
     def _tick_fps(self, now: float) -> None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import struct
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Optional
 
 PROTOCOL_VERSION = 1
 
@@ -46,6 +46,9 @@ class FrameHeader:
     people: list[Person] = field(default_factory=list)
     camera_offline: bool = False
     timing_ms: dict[str, float] = field(default_factory=dict)
+    # Floor play area (D14): 4 normalized camera-image points, back-left, back-right, front-right,
+    # front-left. None until the floor is calibrated.
+    floor: Optional[list[tuple[float, float]]] = None
     v: int = PROTOCOL_VERSION
 
 
@@ -71,6 +74,7 @@ def header_to_dict(h: FrameHeader) -> dict[str, Any]:
             for p in h.people
         ],
         "timing_ms": {k: round(float(v), 2) for k, v in h.timing_ms.items()},
+        "floor": {"quad": [[_round(x), _round(y)] for x, y in h.floor]} if h.floor else None,
     }
 
 
@@ -94,6 +98,7 @@ def header_from_dict(d: dict[str, Any]) -> FrameHeader:
         people=people,
         camera_offline=d.get("camera_offline", False),
         timing_ms=d.get("timing_ms", {}),
+        floor=[(x, y) for x, y in d["floor"]["quad"]] if d.get("floor") else None,
     )
 
 

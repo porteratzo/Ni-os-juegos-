@@ -142,6 +142,8 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D11 | **Costume pick on the floor.** A key starts a countdown; character icons are drawn as an underlay on the floor area of the TV image (the mirrored camera view), in a grid of 6 tiles (one page = Bluey, another = Marvel; a key flips pages). When the countdown ends, each kid gets the costume of the tile under their feet (midpoint of the ankle keypoints; hips as fallback if ankles are hidden). | Uses the pose we already have, no extra hardware, and kids love stepping on things. 6 tiles fit a 720p floor; 12 would be too small to stand on. | 12 tiles at once (too small). Pointing with a hand (harder for little kids). |
 | D12 | **Character art outside the repo.** Effects load art from `frontend/effects/<name>/` (placeholders, committed) or, if present, from a git-ignored `assets/private/<name>/` folder with the same file names. | Bluey and Marvel art belongs to their owners; a private party is fine, a public AGPL repo is not the place for it. | Committing the art: easy, but publishes it. |
 | D13 | **Threads push to their own branch and open PRs without asking; merging, pushing to `main` and deleting data need omar's explicit go-ahead.** Approved by omar on 2026-12-04 (Q7, option B). | Keeps work moving while omar is away; a PR cannot change `main` until he merges it. | Pausing before every push or PR (safest, but stalls work while he is away). |
+| D14 | **Floor calibration with ArUco tags.** At setup, 4 printed tags (OpenCV `DICT_4X4_50`, ids 0-3, ~15 cm) are laid at the corners of the play area and a calibrate action (`POST /api/floor/calibrate`; a key once Q6 is decided) runs a one-shot detection. Their centres give a homography between the camera image and the floor plane, saved to `/etc/kidsar/floor.json`; the tags can then be picked up. Floor tiles (D11) and floor games are defined in floor coordinates and drawn warped into the image, so they look painted on the floor with correct perspective, and a kid's feet (ankle keypoints) are mapped onto the floor through the same homography. Recalibrate if the camera moves. | ArUco is built into OpenCV (≥4.7, `cv2.aruco.ArucoDetector`), takes ~2 ms at 720p, and gives exact floor geometry with paper and tape. | Hand-dragging the floor area on screen (the fallback if no tags are printed). Depth-based floor plane fit (M10, needs the depth stream). |
+| D15 | **Magic props with ArUco tags.** A tag (ids 10-29, ~10-15 cm, printed matte and glued on both sides) on a cardboard prop. The vision service detects tags every pose run (same frames, so they glide with the costumes, D8) and adds a `props` list to the stream header; the display draws the prop's art on the tag's 4 corners (a shield on the shield, Mjölnir on the hammer, a wand with sparkles). Each prop is owned by the kid whose wrist is nearest, so effects can react ("thunder when the hammer goes up"). Lost tags (fast swings blur them) are held for ~0.3 s and then fade. | Cheap, robust and fun: any cardboard shape becomes a character prop, and the costume art system (D3, D12) is reused for prop art. | Detecting real toys with a trained model: much more work and less reliable. |
 
 ## 5. Components
 
@@ -187,19 +189,25 @@ Planned effect types, in build order:
 
 ### 5.5 Party show (`frontend/display/show/`)
 
-A small state machine in the display app, driven by keys (later by the phone):
+A small state machine in the display app (`show.js`), driven by keys once Q6 is decided (later by the phone). Built 2026-12-04; until Q6, start it from the browser console (`kidsar.show.pick()`, `.birthday()`, `.cancel()`) or with `?demo=pick` / `?demo=birthday`. Letters below are the Q6 proposal, not bound yet:
 
 ```
 live ──C──▶ costume pick (countdown 5-4-3-2-1, floor tiles) ──▶ live, everyone dressed
 live ──B──▶ birthday (countdown 3-2-1 ▶ "¡Feliz cumpleaños Antonio y Alex!" animation
-               ▶ photo taken at the end ▶ QR code + photo on screen ~20 s) ──▶ live
+               ▶ photo taken 5 s in ▶ QR code ~20 s, or "¡Foto guardada!" ~4 s) ──▶ live
 Esc: back to live from anywhere
 ```
 
 - **Countdown:** big numbers with a beep, shared by both flows.
-- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, about 5 s. Drawn on a canvas layer so it lands in the photo too. The names and message are in a config file, not in code.
-- **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server answers with an id, the display polls `GET /api/photo/<id>` for the share link, then draws the QR (generated in the browser, no network needed).
-- **Floor tiles:** the floor area (bottom ~35% of the image, adjustable with a calibration screen) is split into 6 tiles drawn semi-transparent under the kids. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
+- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, 6 s. Drawn on the same canvas so it lands in the photo too. Just before the photo the title shrinks into a banner along the top edge, and balloons only rise along the sides, so faces stay clear. Names, message and timings are in `frontend/display/show/party.json`, not in code.
+- **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server saves it first (`kidsar/photos.py`, `KIDSAR_PHOTO_DIR`), then, if an uploader is configured, uploads in the background. The display polls `GET /api/photo/<id>` and draws the QR from `GET /api/photo/<id>/qr.svg` (made on the NUC, no network needed) once a share link exists. No uploader ships yet (Q2, Q10), so today the TV says "¡Foto guardada!".
+- **Floor tiles:** the play area found by floor calibration (D14; without it, the bottom ~35% of the image; an on-screen adjuster is backlog B3) is split into 6 tiles in floor coordinates and drawn semi-transparent under the kids, warped to the floor's perspective. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
+
+### 5.6 Tags (`backend/kidsar/tags/`)
+
+- `floor.py` (built): one-shot detection of the 4 corner tags in any order, sorted into a play-area quad, saved to `KIDSAR_FLOOR_FILE` and sent with every frame. The display builds the perspective mapping from the quad (`frontend/display/show/floor.js`), mirrored for the TV.
+- `props.py`: per-frame tag detection, prop pose (4 corners, centre, angle, size), short hold when lost, nearest-wrist owner.
+- `scripts/print_tags.py` (built, floor tags only): printable A4 PDF, one 15 cm tag per page. Prop tags (10-29) come with M8.
 
 ## 6. Interface contract (vision service ⇄ browser)
 
@@ -220,6 +228,8 @@ WebSocket `/ws/stream` binary message: `[4-byte big-endian header length][JSON h
       "keypoints": [ { "x": 0.42, "y": 0.18, "c": 0.97 } /* ...17 or 33 points, normalized */ ]
     }
   ],
+  "props": [ { "tag": 12, "kind": "hammer", "corners": [[0.41,0.30],[0.47,0.31],[0.46,0.37],[0.40,0.36]], "owner": 3 } ],  // D15
+  "floor": { "quad": [[0.30,0.50],[0.75,0.50],[0.95,0.97],[0.08,0.97]] },  // D14: back-left, back-right, front-right, front-left (camera image); null if not calibrated
   "camera_offline": false,           // true when the broker sent a fallback frame; no people then
   "timing_ms": { "redis_decode": 6, "pose": 14, "track": 1, "age_at_publish": 55 }
 }
@@ -307,6 +317,8 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 | Privacy | Live video local only and never recorded, bind to LAN. The only outbound call is the photo upload (D10), to one private folder; links are unlisted; photos deleted from the cloud after the party (e.g. 30 days). |
 | Party Wi-Fi or internet is down | Photos are saved on the NUC first; the QR falls back to the NUC's own page; upload is retried later. |
 | Kids crowd one tile, or feet are hidden | Tile picked from ankles, hips as fallback; a kid with no tile keeps their current costume; tiles are big (6 per page). |
+| Prop tags blur or get covered during fast swings | Big tags (10-15 cm) on both sides, matte paper, short hold-and-fade; props are decoration, never required to play. |
+| Floor calibration lost when someone bumps the camera | Calibration is one key press; the display shows a warning when the saved floor tags no longer line up (checked at start-up if tags are still visible). |
 | Costume art quality (12 characters) | Placeholders first so the flow works; real art dropped into `assets/private/` without code changes. Tune offsets on a clip of the real kids. |
 
 ## 12. Proposed milestones
@@ -319,14 +331,15 @@ Updated 2026-12-03 (omar): party features come first, phone remote last.
 4. **M2, costume system:** manifest-driven attachments, keyboard switching (PR #4, 5 placeholder costumes).
 5. **M3, NUC appliance:** setup script, systemd units, kiosk (PR #5). Follow-up: install the `pose-openvino` extra and the pose model.
 6. **M4, costume pack:** 6 Bluey + 6 Marvel costumes as effect folders, art loaded from `assets/private/` (D12), placeholders in git. Two pages of 6 for the picker.
-7. **M5, floor costume picker:** key starts a countdown, floor tiles underlay, each kid gets the tile they stand on (D11, §5.5). Floor calibration screen.
+7. **M5, floor calibration + costume picker:** first the ArUco floor calibration (D14, printable tags) with the on-screen fallback; then the picker: key starts a countdown, perspective-correct floor tiles, each kid gets the tile they stand on (D11, §5.5).
 8. **M6, birthday moment:** shared countdown, "¡Feliz cumpleaños Antonio y Alex!" animation (confetti, balloons, fireworks), names in config.
 9. **M7, party photo + QR:** snapshot at the end of the animation, save on the NUC, upload to the shared folder, QR on screen, local fallback (D10).
-10. **M8, games:** reactive effects (coins on jump, glow with arms up), then segmentation games.
-11. **M9, camera-side upgrades (in `my_depthai`):** aligned depth stream, optional on-device pose.
-12. **M10, phone remote:** control page and `/ws/control`; the same actions as the keys (costume pick, birthday, photo).
+10. **M8, magic props:** ArUco props (D15): Captain America shield, Mjölnir, and more from the 12 characters; prop art on the tag, owner by nearest wrist, simple reactions (sparkles, thunder).
+11. **M9, games:** reactive effects (coins on jump, glow with arms up), floor games using the calibrated floor (floor is lava, stepping stones), then segmentation games.
+12. **M10, camera-side upgrades (in `my_depthai`):** aligned depth stream, optional on-device pose.
+13. **M11, phone remote:** control page and `/ws/control`; the same actions as the keys (costume pick, birthday, photo).
 
-M4 to M7 are what the party needs. M5 and M6 can be built in parallel (both need only the countdown); M7 needs M6.
+M4 to M7 are what the party needs, M8 props if time allows. M5 and M6 can be built in parallel (both need only the countdown); M7 needs M6; M8 needs only M1b and the art system, so it can start any time.
 
 ## 13. Decisions needed from you
 
@@ -343,6 +356,9 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
 | Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
 | Q7 | Do threads stop before pushing or opening a PR? | B: stop only for merge, `main`, deletes | ✅ approved — B (D13) |
+| Q8 | Which magic props, and are they needed for the party? | A: shield + Mjölnir, after the party features | ⬜ awaiting your decision |
+| Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ⬜ awaiting your decision |
+| Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ⬜ awaiting your decision |
 
 ### Q1. Which 12 characters?
 
@@ -403,7 +419,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 
 ### Q6. Keys for the party features
 
-- **Background:** v1 control is the keyboard (phone remote is last, M10). Keys `1`-`5`, arrows,
+- **Background:** v1 control is the keyboard (phone remote is last, M11). Keys `1`-`5`, arrows,
   `R` and `0` are already used for costumes (README).
 - **Options:**
   - **A. Proposal:** `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page,
@@ -424,3 +440,48 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     PRs; you still approve every merge. Cons: more PRs to review.
 - **Recommendation:** B, a PR cannot change `main` until you merge it.
 - **Status:** ✅ approved — B (2026-12-04, recorded as D13)
+
+### Q8. Magic props: which ones, and when?
+
+- **Background:** D15 plans ArUco tags on cardboard props, drawn as character props (M8). Nothing is
+  built yet; prop tags and art depend on the character list (Q1).
+- **Options:**
+  - **A. Two props, after the party features (M4-M7):** Captain America shield and Mjölnir. Pros:
+    the two most recognizable props, cheap to make. Cons: other characters get none.
+  - **B. One prop per Marvel character** (shield, Mjölnir, web shooter as a wrist tag, Black
+    Panther claws, Iron Man repulsor glow, Hulk fists). Pros: everyone gets one. Cons: ~3x the art
+    and tuning; wrist tags are small and blur.
+  - **C. Skip props for the party** (backlog). Pros: focus on M4-M7. Cons: no props on the day.
+- **Recommendation:** A; props are a bonus, and M4-M7 come first.
+- **Status:** ⬜ awaiting your decision
+
+### Q9. Floor tags after calibration
+
+- **Background:** Floor calibration (D14, built: `POST /api/floor/calibrate`) only needs the 4 tags
+  once; the play area is saved. If the camera is bumped, the saved area no longer matches the floor.
+- **Options:**
+  - **A. Pick them up after calibrating.** Pros: clean floor, nothing to trip on. Cons: if the
+    camera moves, lay them again and recalibrate (one request, ~1 minute).
+  - **B. Leave them under a play mat** (or taped at the corners) all party. Pros: recalibrate any
+    time in a second; later a "camera moved" check could run automatically. Cons: tags must stay
+    visible, so not under an opaque mat; kids may peel them.
+- **Recommendation:** A, the camera is fixed for the party.
+- **Status:** ⬜ awaiting your decision
+
+### Q10. Photo downloads over the home Wi-Fi
+
+- **Background:** D10 plans a local fallback: if the cloud upload (Q2) fails, the QR points to the
+  NUC itself. But the server listens only on 127.0.0.1 (`backend/kidsar/config.py`, `host`;
+  `deploy/kidsar.env`), so phones cannot reach it. Built so far: photos are saved on the NUC and the
+  TV says "¡Foto guardada!"; no QR appears until a share link exists.
+- **Options:**
+  - **A. A second, photos-only listener on the home network** (e.g. port 8001, serving only
+    `/photos/<unguessable id>`), with the QR pointing to `http://<NUC IP>:8001/...`. Pros: works
+    with no internet; the game and video stay on 127.0.0.1. Cons: guests must join the home Wi-Fi;
+    anyone on that Wi-Fi with the link can open that photo.
+  - **B. Bind the whole server to the LAN.** Pros: simplest. Cons: exposes the live video page on
+    the Wi-Fi (against D6).
+  - **C. Keep today's behavior: no local downloads,** cloud only (Q2). Pros: nothing exposed. Cons:
+    no QR when the internet is down.
+- **Recommendation:** A, it keeps the live video private and still works offline.
+- **Status:** ⬜ awaiting your decision
