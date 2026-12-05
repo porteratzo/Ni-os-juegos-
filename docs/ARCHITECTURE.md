@@ -144,6 +144,17 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D13 | **Threads push to their own branch and open PRs without asking; merging, pushing to `main` and deleting data need omar's explicit go-ahead.** Approved by omar on 2026-12-04 (Q7, option B). | Keeps work moving while omar is away; a PR cannot change `main` until he merges it. | Pausing before every push or PR (safest, but stalls work while he is away). |
 | D14 | **Floor calibration with ArUco tags.** At setup, 4 printed tags (OpenCV `DICT_4X4_50`, ids 0-3, ~15 cm) are laid at the corners of the play area and a calibrate action (`POST /api/floor/calibrate`; a key once Q6 is decided) runs a one-shot detection. Their centres give a homography between the camera image and the floor plane, saved to `/etc/kidsar/floor.json`; the tags can then be picked up. Floor tiles (D11) and floor games are defined in floor coordinates and drawn warped into the image, so they look painted on the floor with correct perspective, and a kid's feet (ankle keypoints) are mapped onto the floor through the same homography. Recalibrate if the camera moves. | ArUco is built into OpenCV (≥4.7, `cv2.aruco.ArucoDetector`), takes ~2 ms at 720p, and gives exact floor geometry with paper and tape. | Hand-dragging the floor area on screen (the fallback if no tags are printed). Depth-based floor plane fit (M10, needs the depth stream). |
 | D15 | **Magic props with ArUco tags.** A tag (ids 10-29, ~10-15 cm, printed matte and glued on both sides) on a cardboard prop. The vision service detects tags every pose run (same frames, so they glide with the costumes, D8) and adds a `props` list to the stream header; the display draws the prop's art on the tag's 4 corners (a shield on the shield, Mjölnir on the hammer, a wand with sparkles). Each prop is owned by the kid whose wrist is nearest, so effects can react ("thunder when the hammer goes up"). Lost tags (fast swings blur them) are held for ~0.3 s and then fade. | Cheap, robust and fun: any cardboard shape becomes a character prop, and the costume art system (D3, D12) is reused for prop art. | Detecting real toys with a trained model: much more work and less reliable. |
+| D16 | **Party date: February 1, 2027** (Q4). M4-M7 must be done and tried on the NUC by mid-January; the Drive sign-in (D17) is redone in the week before. Approved by omar on 2026-12-05. | omar's answer to Q4. | See Q4 in §13. |
+| D17 | **Party photos go to a Google Drive folder owned by omar** (Q2, option A), one "anyone with the link" file per photo; `KIDSAR_PHOTO_SHARE=drive` is the NUC default. The Google sign-in expires after ~7 days while the app is in Testing: redo it in the week before the party (`docs/PHOTO_SHARING.md`). Approved by omar on 2026-12-05. | omar's answer to Q2. | See Q2 in §13. |
+| D18 | **No photo downloads over the home Wi-Fi** (Q10, option C). The server stays on 127.0.0.1; the `lan` share mode stays in the code but is not used. If the internet is down, photos are still saved on the NUC and the TV says so (no QR). Approved by omar on 2026-12-05. | omar's answer to Q10. | See Q10 in §13. |
+| D19 | **Party show keys** (Q6, option A), on by default: `C` costume pick, `Space`/`PageDown` flip the floor page during the pick, `B` birthday, `P` photo (D23), `J` games (D24), `F` calibrate floor, `Esc` back to live, `H` help. One table: `frontend/display/keymap.js`. Approved by omar on 2026-12-05. | omar's answer to Q6. | See Q6 in §13. |
+| D20 | **The 12 characters** (Q1, option A): Bluey, Bingo, Bandit, Chilli, Muffin, Socks; Spider-Man, Iron Man, Captain America, Hulk, Thor, Black Panther. Floor page 1 = Bluey family, page 2 = Marvel. Approved by omar on 2026-12-05. | omar's answer to Q1. | See Q1 in §13. |
+| D21 | **Character art: simple drawn art** (Q3, option B). The repo ships original costume pieces per slot (colours and shapes, no likenesses of the characters: the repo is public, D12); recognisable character images, if wanted, go in the git-ignored `assets/private/<name>/` folder with the same file names. Approved by omar on 2026-12-05. | omar's answer to Q3. | See Q3 in §13. |
+| D22 | **Default pose model: YOLO26n-pose** (Q12, option A), NMS-free export. YOLO11n-pose stays selectable with `KIDSAR_POSE_MODEL`. Still to confirm before the party on a clip of the kids and on the NUC (backlog). Approved by omar on 2026-12-05. | omar's answer to Q12. | See Q12 in §13. |
+| D23 | **Photo any time** (Q5, option B): `P` runs a 3-2-1 countdown and takes a photo (same save, upload and QR path as the birthday photo). Approved by omar on 2026-12-05. | omar's answer to Q5. | See Q5 in §13. |
+| D24 | **Games at the party: balloons, poses, stars** (Q11, option A), after M4-M7. `J` starts the next game in that order, `Esc` stops it. Try each once with the kids before the party. Approved by omar on 2026-12-05. | omar's answer to Q11. | See Q11 in §13. |
+| D25 | **Magic props: two, after the party features** (Q8, option A): a round shield and a hammer (D15, M8). Approved by omar on 2026-12-05. | omar's answer to Q8. | See Q8 in §13. |
+| D26 | **Floor tags are picked up after calibrating** (Q9, option A); lay them again and press `F` if the camera moves. Approved by omar on 2026-12-05. | omar's answer to Q9. | See Q9 in §13. |
 
 ## 5. Components
 
@@ -373,18 +384,18 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 
 | ID | Decision | Recommended | Status |
 |----|----------|-------------|--------|
-| Q1 | Which 12 characters (6 Bluey + 6 Marvel)? | A: the list below | ⬜ awaiting your decision |
-| Q2 | Where do party photos go? | A: Google Drive folder owned by omar | ⬜ awaiting your decision |
-| Q3 | Who provides the character art? | Open, depends on your time | ⬜ awaiting your decision |
-| Q4 | Party date (sizes the order and scope of M4 to M7) | n/a, a fact only you have | ⬜ awaiting your decision |
-| Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
-| Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
+| Q1 | Which 12 characters (6 Bluey + 6 Marvel)? | A: the list below | ✅ approved — A (the proposed list) (D20) |
+| Q2 | Where do party photos go? | A: Google Drive folder owned by omar | ✅ approved — A (Google Drive folder owned by omar) (D17) |
+| Q3 | Who provides the character art? | Open, depends on your time | ✅ approved — B (simple drawn art) (D21) |
+| Q4 | Party date (sizes the order and scope of M4 to M7) | n/a, a fact only you have | ✅ approved — February 1, 2027 (D16) |
+| Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ✅ approved — B (also a photo key any time) (D23) |
+| Q6 | Keyboard keys for the party features | A: the proposal below | ✅ approved — A (proposed keys) (D19) |
 | Q7 | Do threads stop before pushing or opening a PR? | B: stop only for merge, `main`, deletes | ✅ approved — B (D13) |
-| Q8 | Which magic props, and are they needed for the party? | A: shield + Mjölnir, after the party features | ⬜ awaiting your decision |
-| Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ⬜ awaiting your decision |
-| Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ⬜ awaiting your decision |
-| Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ⬜ awaiting your decision |
-| Q12 | Switch the default pose model to YOLO26n-pose? | A: switch now, confirm on a clip of the kids | ⬜ awaiting your decision |
+| Q8 | Which magic props, and are they needed for the party? | A: shield + Mjölnir, after the party features | ✅ approved — A (shield + hammer, after the party features) (D25) |
+| Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ✅ approved — A (pick the tags up) (D26) |
+| Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ✅ approved — C (no local downloads) (D18) |
+| Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ✅ approved — A (all three, one key cycles) (D24) |
+| Q12 | Switch the default pose model to YOLO26n-pose? | A: switch now, confirm on a clip of the kids | ✅ approved — A (switch to YOLO26n-pose now) (D22) |
 
 ### Q1. Which 12 characters?
 
@@ -397,7 +408,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     the kids' actual favourites.
   - **B. Your own list.** Pros: matches what Antonio and Alex like. Cons: needs your input first.
 - **Recommendation:** A as the default, B if the kids have favourites not on it.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (the proposed list) (2026-12-05, recorded as D20)
 
 ### Q2. Where do party photos go?
 
@@ -417,7 +428,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   (`docs/PHOTO_SHARING.md`). Found while building: the Google sign-in expires after ~7 days while
   the Google app is in "Testing", so it must be redone in the week before the party.
 - **Recommendation:** A, with D as the automatic fallback when the upload fails (already in D10).
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (Google Drive folder owned by omar) (2026-12-05, recorded as D17)
 
 ### Q3. Character art: who provides it?
 
@@ -428,14 +439,14 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     likeness. Cons: your time to collect 12 sets.
   - **B. Drawn/generated simple art.** Pros: no collection work. Cons: weaker likeness.
 - **Recommendation:** close call; A if you have the time, otherwise B.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — B (simple drawn art) (2026-12-05, recorded as D21)
 
 ### Q4. Party date
 
 - **Background:** Sizes the order and scope of M4 to M7 (the party-critical milestones).
 - **Options:** none, this is a fact only you have.
 - **Recommendation:** n/a.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — February 1, 2027 (2026-12-05, recorded as D16)
 
 ### Q5. Photo moment
 
@@ -446,7 +457,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   - **B. Also a "take photo" key anytime.** Pros: photos of every costume round. Cons: small extra
     work (same snapshot + QR path, new key).
 - **Recommendation:** B, the extra cost is small because it reuses the M7 path.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — B (also a photo key any time) (2026-12-05, recorded as D23)
 
 ### Q6. Keys for the party features
 
@@ -464,7 +475,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     clicker sends it, so its meaning changes during the pick (only then).
   - **B. Your own mapping.**
 - **Recommendation:** A.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (proposed keys) (2026-12-05, recorded as D19)
 
 ### Q7. Stop before pushing or opening a PR?
 
@@ -490,7 +501,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     and tuning; wrist tags are small and blur.
   - **C. Skip props for the party** (backlog). Pros: focus on M4-M7. Cons: no props on the day.
 - **Recommendation:** A; props are a bonus, and M4-M7 come first.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (shield + hammer, after the party features) (2026-12-05, recorded as D25)
 
 ### Q9. Floor tags after calibration
 
@@ -503,7 +514,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     time in a second; later a "camera moved" check could run automatically. Cons: tags must stay
     visible, so not under an opaque mat; kids may peel them.
 - **Recommendation:** A, the camera is fixed for the party.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (pick the tags up) (2026-12-05, recorded as D26)
 
 ### Q10. Photo downloads over the home Wi-Fi
 
@@ -525,7 +536,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   game stays on 127.0.0.1. Setup and caveats (firewall, guest-network isolation):
   `docs/PHOTO_SHARING.md`.
 - **Recommendation:** A, it keeps the live video private and still works offline.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — C (no local downloads) (2026-12-05, recorded as D18)
 
 ### Q11. Games at the party, and how they start
 
@@ -545,7 +556,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     get costumes and the birthday moment only.
 - **Recommendation:** A, after M4-M7 are done; balloons is the most likely hit with 3-6 year olds.
   Try each once with the kids before the party to tune thresholds.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (all three, one key cycles) (2026-12-05, recorded as D24)
 
 ### Q12. Default pose model: YOLO11n-pose or YOLO26n-pose?
 
@@ -563,4 +574,4 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   - **C. Keep YOLO11n-pose** (today's behavior). Pros: the setup everything was tuned on. Cons:
     leaves accuracy and speed on the table.
 - **Recommendation:** A, then confirm with B's checks before the party; switching back is one setting.
-- **Status:** ⬜ awaiting your decision
+- **Status:** ✅ approved — A (switch to YOLO26n-pose now) (2026-12-05, recorded as D22)

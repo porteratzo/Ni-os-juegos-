@@ -6,6 +6,10 @@ to **Done** with the PR or date.
 
 ## Open
 
+- **B7** Confirm YOLO26n-pose (D22) before the party: `pose_compare video` on a clip of the kids and
+  `pose_bench` on the NUC. Switch back with `KIDSAR_POSE_MODEL` if it does worse on them.
+- **B8** Week of Jan 25, 2027: redo the Google Drive sign-in on the NUC (D17, expires after ~7 days
+  while the Google app is in Testing), then take one test photo and scan its QR.
 - **B6** Flaky backend test: `tests/test_floor.py::test_calibrate_endpoint_saves_and_streams_the_floor`
   failed once in a full `pytest` run on a busy machine and passed on 4 reruns. Suspect: the
   WebSocket frame read right after calibrating can be one published before it (`floor` still null).
