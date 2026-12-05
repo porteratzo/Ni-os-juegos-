@@ -2,7 +2,7 @@
 name = "kidsar"
 version = "0.1.0"
 description = "Ninos Juegos: AR party game vision service"
-requires-python = ">=3.11"
+requires-python = ">=3.12"  # tep-shared needs 3.12
 dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",

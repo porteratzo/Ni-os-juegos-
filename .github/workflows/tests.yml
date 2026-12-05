@@ -21,14 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.11 = minimum in pyproject; 3.12 = Ubuntu 24.04 on the NUC.
-        python: ["3.11", "3.12"]
+        # 3.12 = minimum (tep-shared needs it) and Ubuntu 24.04 on the NUC; 3.13 = newest.
+        python: ["3.12", "3.13"]
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -42,8 +42,8 @@ jobs:
   frontend:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Test
