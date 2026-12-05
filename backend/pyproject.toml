@@ -2,7 +2,7 @@
 name = "kidsar"
 version = "0.1.0"
 description = "Ninos Juegos: AR party game vision service"
-requires-python = ">=3.11"
+requires-python = ">=3.12"  # tep-shared needs 3.12
 dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
@@ -22,6 +22,10 @@ pose = ["onnxruntime>=1.17", "opencv-python-headless>=4.8"]
 pose-openvino = ["onnxruntime-openvino>=1.17", "opencv-python-headless>=4.8"]
 video = ["opencv-python-headless>=4.8"]
 export = ["ultralytics>=8.3", "onnx", "onnxslim"]
+# Pose benchmark (kidsar.tools.pose_bench): OpenVINO runtime for CPU/GPU/NPU + ultralytics/nncf to
+# export FP16/INT8 models. Add onnxruntime-openvino for `--runtimes ort`. OAK path: depthai, depthai-nodes.
+bench = ["openvino>=2025.0", "nncf>=2.14", "ultralytics>=8.3.200", "onnx", "onnxslim", "opencv-python-headless>=4.8"]
+oak = ["depthai>=3.0", "depthai-nodes>=0.3"]
 
 [build-system]
 requires = ["setuptools>=68"]
