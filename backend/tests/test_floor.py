@@ -95,7 +95,12 @@ def test_calibrate_endpoint_saves_and_streams_the_floor(tmp_path):
         r = c.post("/api/floor/calibrate").json()
         assert r["ok"] and np.allclose(r["quad"], expected, atol=0.004)
         with c.websocket_connect("/ws/stream") as ws:
-            header, _ = decode_message(ws.receive_bytes())
+            # The first frame can be one encoded just before calibration finished (the stream
+            # always hands out the newest frame it already has), so read a few.
+            for _ in range(20):
+                header, _ = decode_message(ws.receive_bytes())
+                if header.floor is not None:
+                    break
         assert header.floor is not None and np.allclose(header.floor, expected, atol=0.004)
     # A restart loads the saved calibration.
     app2 = create_app(s, Pipeline(StillSource(img), FakePose(1)))
