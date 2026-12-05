@@ -384,6 +384,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ⬜ awaiting your decision |
 | Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ⬜ awaiting your decision |
 | Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ⬜ awaiting your decision |
+| Q12 | Switch the default pose model to YOLO26n-pose? | A: switch now, confirm on a clip of the kids | ⬜ awaiting your decision |
 
 ### Q1. Which 12 characters?
 
@@ -544,4 +545,22 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     get costumes and the birthday moment only.
 - **Recommendation:** A, after M4-M7 are done; balloons is the most likely hit with 3-6 year olds.
   Try each once with the kids before the party to tune thresholds.
+- **Status:** ⬜ awaiting your decision
+
+### Q12. Default pose model: YOLO11n-pose or YOLO26n-pose?
+
+- **Background:** The game runs YOLO11n-pose (`backend/kidsar/vision/models.py`, `DEFAULT_MODEL`).
+  PR 16 added YOLO26n-pose support and a quality comparison (`docs/POSE_QUALITY.md`, cloud Xeon,
+  not the NUC, no real children): COCO keypoint AP 51.9 vs 45.5; false people per 100 images 7.2 vs
+  12.0; median ankle error 2.4% vs 3.7% of body height; jitter after the tracker p90 0.50 vs 0.64;
+  CPU latency 20.6 vs 26.5 ms. Same license (AGPL-3.0, Ultralytics), so nothing changes there.
+- **Options:**
+  - **A. Switch the default now** (`fetch` and `DEFAULT_MODEL` point at YOLO26n; YOLO11n stays
+    selectable with `KIDSAR_POSE_MODEL`). Pros: better on every measured number, including ankles,
+    which the floor picker uses. Cons: not yet tried on the kids, the OAK image or the NUC GPU.
+  - **B. Switch after a check on a clip of the kids** (`pose_compare video`) and `pose_bench` on the
+    NUC. Pros: no surprise at the party. Cons: needs a recording and NUC time first.
+  - **C. Keep YOLO11n-pose** (today's behavior). Pros: the setup everything was tuned on. Cons:
+    leaves accuracy and speed on the table.
+- **Recommendation:** A, then confirm with B's checks before the party; switching back is one setting.
 - **Status:** ⬜ awaiting your decision
