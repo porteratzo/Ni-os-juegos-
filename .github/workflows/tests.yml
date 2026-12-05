@@ -35,7 +35,8 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - name: Install
         # pose = onnxruntime + OpenCV (CPU), so the pose and video-file tests run too.
-        run: pip install -e '.[dev,pose]'
+        # drive = Google API client, so the Drive photo-sharing tests run too (they are mocked, no network).
+        run: pip install -e '.[dev,pose,drive]'
       - name: Test
         run: python -m pytest -rs
 
