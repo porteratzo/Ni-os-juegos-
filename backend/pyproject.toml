@@ -21,6 +21,8 @@ redis = ["redis>=5"]
 pose = ["onnxruntime>=1.17", "opencv-python-headless>=4.8"]
 pose-openvino = ["onnxruntime-openvino>=1.17", "opencv-python-headless>=4.8"]
 video = ["opencv-python-headless>=4.8"]
+# Party photos to Google Drive (KIDSAR_PHOTO_SHARE=drive, docs/PHOTO_SHARING.md).
+drive = ["google-api-python-client>=2.100", "google-auth-oauthlib>=1.0", "google-auth-httplib2>=0.2"]
 export = ["ultralytics>=8.3", "onnx", "onnxslim"]
 
 [build-system]

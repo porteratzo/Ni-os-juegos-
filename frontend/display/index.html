@@ -17,6 +17,9 @@
             font: 700 3.2vw system-ui, sans-serif; pointer-events: none; }
   #banner.show { opacity: 1; transform: translate(-50%, 0); }
   #banner img { height: 5vw; }
+  #help { position: fixed; top: 4vh; right: 3vw; padding: 1.2vw 2vw; border-radius: 1.5vw; display: none;
+          background: rgba(18, 32, 58, .9); color: #fff; font: 600 1.8vw/1.6 system-ui, sans-serif; white-space: pre; }
+  #help.show { display: block; }
 </style>
 </head>
 <body>
@@ -24,6 +27,7 @@
 <div id="status"><div>Buscando la cámara…</div><small>Un momento, ya casi</small></div>
 <div id="hud"></div>
 <div id="banner"></div>
+<div id="help"></div>
 <script type="module" src="/static/display/main.js"></script>
 </body>
 </html>

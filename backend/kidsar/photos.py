@@ -6,7 +6,8 @@ store writes it to `photo_dir` straight away, so a flaky connection never loses 
 the display shows as a QR code.
 
 Where photos go (Q2) and whether parents can fetch them from the NUC over the home Wi-Fi (Q10)
-are still open, so no Uploader ships yet: photos are saved locally and the display says so.
+are still open. Both are prototyped in kidsar/sharing/ behind KIDSAR_PHOTO_SHARE (default none:
+saved locally, and the display says so).
 """
 
 from __future__ import annotations
@@ -91,7 +92,14 @@ class PhotoStore:
 
 
 def qr_svg(url: str) -> str:
-    """QR code for `url` as an SVG string (dark modules on white, quiet zone included)."""
+    """QR code for `url` as a standalone SVG document (dark modules on white, quiet zone included).
+
+    Standalone matters: the TV loads it with an <img>, and browsers only render an SVG image that
+    declares the SVG namespace. segno's svg_inline() omits it (it is meant for pasting into HTML)."""
+    import io
+
     import segno
 
-    return segno.make(url, error="m").svg_inline(scale=10, dark="#000", light="#fff")
+    buf = io.BytesIO()
+    segno.make(url, error="m").save(buf, kind="svg", scale=10, dark="#000", light="#fff", xmldecl=False)
+    return buf.getvalue().decode()

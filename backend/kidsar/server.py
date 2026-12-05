@@ -18,6 +18,7 @@ from .capture.video_file import VideoFile
 from .config import Settings
 from .photos import MAX_BYTES, PhotoStore, qr_svg
 from .pipeline import Pipeline
+from .sharing import build_uploader, parse_modes
 from .tags.floor import CalibrationError, FloorCalibration, calibrate
 from .timing import PoseScheduler
 from .tracking.tracker import Tracker
@@ -68,10 +69,11 @@ def build_pipeline(s: Settings) -> Pipeline:
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None,
-               photos: Optional[PhotoStore] = None) -> FastAPI:
+               photos: Optional[PhotoStore] = None, start_lan: bool = True) -> FastAPI:
     s = settings or Settings.from_env()
     pipe = pipeline or build_pipeline(s)
-    photo_store = photos or PhotoStore(s.photo_dir)
+    share_modes = parse_modes(s.photo_share)  # fail fast on a typo in KIDSAR_PHOTO_SHARE
+    photo_store = photos or PhotoStore(s.photo_dir, build_uploader(s))
     try:
         saved = FloorCalibration.load(s.floor_file)
         if saved:
@@ -83,9 +85,17 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         pipe.start()
+        lan = None
+        if "lan" in share_modes and start_lan:
+            from .sharing.lan import LanServer
+
+            lan = LanServer(photo_store, s.photo_lan_host, s.photo_lan_port)
+            lan.start()
         try:
             yield
         finally:
+            if lan:
+                lan.stop()
             pipe.stop()
 
     app = FastAPI(title="kidsar", lifespan=lifespan)
@@ -147,6 +157,10 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
         except ValueError as e:
             raise HTTPException(400, str(e))
         return JSONResponse(photo.to_dict(), status_code=201)
+
+    @app.get("/api/photo/share")
+    def photo_share() -> dict:
+        return {"modes": share_modes, "uploader": type(photo_store.uploader).__name__ if photo_store.uploader else None}
 
     @app.get("/api/photo/{photo_id}")
     def photo_status(photo_id: str) -> dict:
