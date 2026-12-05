@@ -410,6 +410,11 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   - **C. Dropbox.** Pros: simple share links. Cons: another account to set up.
   - **D. Local only, on the home Wi-Fi.** Pros: most private, no setup. Cons: parents must join the
     Wi-Fi to download.
+- **Prototype built (2026-12-05), off by default:** A and D are both coded behind
+  `KIDSAR_PHOTO_SHARE` (`none` | `drive` | `lan` | `drive,lan`), so answering Q2/Q10 is a one-line
+  config change. Drive is tested against a mocked client only; it needs your one-time Google setup
+  (`docs/PHOTO_SHARING.md`). Found while building: the Google sign-in expires after ~7 days while
+  the Google app is in "Testing", so it must be redone in the week before the party.
 - **Recommendation:** A, with D as the automatic fallback when the upload fails (already in D10).
 - **Status:** ⬜ awaiting your decision
 
@@ -446,10 +451,16 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 
 - **Background:** v1 control is the keyboard (phone remote is last, M11). Keys `1`-`5`, arrows,
   `R` and `0` are already used for costumes (README).
+- **Prototype built (2026-12-05), off by default:** the proposal is wired from one table,
+  `frontend/display/keymap.js`, and switched on with `?keys=q6` in the TV URL. It adds `F` =
+  calibrate the floor (D14) and `H` = show the key list on the TV. `P` waits for Q5. Show keys only
+  act in the modes where they make sense (e.g. `B` does nothing mid-birthday), so a mis-press
+  cannot restart the show.
 - **Options:**
-  - **A. Proposal:** `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page,
-    `Esc` = back to live. Pros: mnemonic. Cons: `Space` today means "next costume" and a presenter
-    clicker sends it, so its meaning would change during the picker.
+  - **A. Proposal:** `C` = costume pick, `B` = birthday, `P` = photo (if Q5 = B), `Space` /
+    `PageDown` = flip costume page during the pick, `F` = calibrate floor, `Esc` = back to live,
+    `H` = help on screen. Pros: mnemonic. Cons: `Space` today means "next costume" and a presenter
+    clicker sends it, so its meaning changes during the pick (only then).
   - **B. Your own mapping.**
 - **Recommendation:** A.
 - **Status:** ⬜ awaiting your decision
@@ -508,6 +519,10 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     the Wi-Fi (against D6).
   - **C. Keep today's behavior: no local downloads,** cloud only (Q2). Pros: nothing exposed. Cons:
     no QR when the internet is down.
+- **Prototype built (2026-12-05), off by default:** option A is `KIDSAR_PHOTO_SHARE=lan` (or
+  `drive,lan` as the fallback): a photos-only server on port 8001 with a "Descargar foto" page; the
+  game stays on 127.0.0.1. Setup and caveats (firewall, guest-network isolation):
+  `docs/PHOTO_SHARING.md`.
 - **Recommendation:** A, it keeps the live video private and still works offline.
 - **Status:** ⬜ awaiting your decision
 

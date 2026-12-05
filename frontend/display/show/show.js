@@ -4,8 +4,8 @@
 // No DOM here: time, people and side effects come in as arguments, so the flow is unit-tested in
 // Node (frontend/tests/show.test.mjs). main.js wires it to the canvas, the keyboard and fetch.
 //
-// Keys to start these are not bound yet (Q6). Until then: window.kidsar.show.pick() /
-// .birthday() / .cancel() in the browser console, or ?demo=pick / ?demo=birthday in the URL.
+// Keys: the Q6 proposal in display/keymap.js, on with ?keys=q6 until Q6 is decided. Also:
+// window.kidsar.show.pick() / .birthday() / .cancel() in the console, or ?demo=pick / ?demo=birthday.
 import { countdownState, drawCountdown } from "./countdown.js";
 import { birthdayText, drawBirthday, makeBirthday } from "./birthday.js";
 import { floorMap, screenQuad } from "./floor.js";

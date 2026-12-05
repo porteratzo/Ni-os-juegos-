@@ -1,0 +1,100 @@
+// Keys for the party show: a PROPOSAL for open decision Q6 (docs/ARCHITECTURE.md §13). Off by
+// default; turn it on with ?keys=q6 in the TV URL (or localStorage "kidsar.keys" = "q6").
+//
+// To change a key, edit KEYMAP below; nothing else needs to change. Letters match in either case.
+// Costume keys (costumes.js: 1-9, 0, arrows, Space, PageUp/PageDown, R) still work; the show keys
+// are checked first, so Space/PageDown flip the floor page only while the floor pick is running.
+// No DOM here: unit-tested in Node (frontend/tests/keymap.test.mjs).
+
+export const KEYMAP = {
+  pick: ["c"],                  // C(ostume): floor costume pick, 5 s countdown
+  nextPage: [" ", "PageDown"],  // during the pick: flip the floor page (Bluey <-> Marvel)
+  birthday: ["b"],              // B(irthday): countdown, animation, photo, QR
+  photo: ["p"],                 // P(hoto) any time: only if Q5 = B is approved (not wired yet)
+  calibrate: ["f"],             // F(loor): calibrate with the 4 floor tags (D14)
+  cancel: ["Escape"],           // back to the live picture
+  help: ["h", "?"],             // show this list on the TV for a few seconds
+};
+
+/** Show modes (show.js) in which each action does something. Anything else falls through to the
+ *  costume keys, so e.g. Space keeps meaning "next costume" outside the floor pick. */
+export const WHEN = {
+  pick: ["live", "result"],
+  nextPage: ["pick"],
+  birthday: ["live", "result"],
+  photo: ["live"],
+  calibrate: ["live"],
+  cancel: ["pick", "birthday", "result"],
+  help: ["live", "result", "pick"],
+};
+
+/** What the help overlay says for each action (Spanish, for the grown-up at the keyboard). */
+export const LABELS = {
+  pick: "Elegir disfraz en el suelo",
+  nextPage: "Cambiar página (durante la elección)",
+  birthday: "¡Cumpleaños! (cuenta atrás + foto)",
+  photo: "Foto",
+  calibrate: "Calibrar el suelo",
+  cancel: "Volver",
+  help: "Ayuda",
+};
+
+const COSTUME_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "ArrowLeft", "ArrowRight",
+  " ", "PageUp", "PageDown", "r"];
+
+const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
+
+/** key -> action name. Throws if one key is given two actions (an easy mistake when editing). */
+export function keyIndex(keymap = KEYMAP) {
+  const out = new Map();
+  for (const [action, keys] of Object.entries(keymap)) {
+    for (const k of keys) {
+      const n = norm(k);
+      if (out.has(n)) throw new Error(`key ${JSON.stringify(k)} is bound to both ${out.get(n)} and ${action}`);
+      out.set(n, action);
+    }
+  }
+  return out;
+}
+
+/** Show keys that also mean something to the costume picker, with the modes where they clash. */
+export function costumeClashes(keymap = KEYMAP, when = WHEN) {
+  const out = [];
+  for (const [key, action] of keyIndex(keymap)) {
+    if (COSTUME_KEYS.includes(key)) out.push({ key, action, modes: when[action] || [] });
+  }
+  return out;
+}
+
+/** Lines for the on-screen help: "C  Elegir disfraz en el suelo". Only actions that are wired. */
+export function helpLines(keymap = KEYMAP, available = Object.keys(keymap)) {
+  const name = (k) => ({ " ": "Espacio", Escape: "Esc" }[k] || (k.length === 1 ? k.toUpperCase() : k));
+  return Object.entries(keymap)
+    .filter(([a]) => available.includes(a))
+    .map(([a, keys]) => `${keys.map(name).join(" / ")}  ${LABELS[a] || a}`);
+}
+
+/**
+ * @param {object} o
+ * @param {Record<string, () => void>} o.actions  the wired actions (missing ones are ignored)
+ * @param {() => string} o.mode                   current show mode (live | pick | birthday | result)
+ * @returns {{handleKey: (key: string) => string|null}}  the action run, or null (let others have it)
+ */
+export function createShowKeys({ actions, mode, keymap = KEYMAP, when = WHEN }) {
+  const index = keyIndex(keymap);
+  return {
+    handleKey(key) {
+      const action = index.get(norm(key));
+      if (!action || !actions[action]) return null;
+      if (!(when[action] || []).includes(mode())) return null;
+      actions[action]();
+      return action;
+    },
+  };
+}
+
+/** Is the proposed keymap switched on? (URL ?keys=q6, else localStorage "kidsar.keys"). */
+export function keysEnabled(params, storage) {
+  const v = params.get("keys") ?? (storage && storage.getItem("kidsar.keys"));
+  return v === "q6";
+}

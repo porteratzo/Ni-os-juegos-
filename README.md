@@ -1,6 +1,6 @@
 # Ni-os-juegos-
 
-AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md). Working rules for Claude: [CLAUDE.md](CLAUDE.md).
+AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md). Party day: [docs/PARTY_RUNBOOK.md](docs/PARTY_RUNBOOK.md). Working rules for Claude: [CLAUDE.md](CLAUDE.md).
 
 ## Status: M0 skeleton (no camera, no Redis, runs anywhere)
 
@@ -14,6 +14,8 @@ python -m pytest                   # backend tests
 node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker, games)
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
+
+CI (`.github/workflows/tests.yml`) runs both suites on every pull request and on pushes to `main`.
 
 ### Costumes (M2)
 
@@ -56,16 +58,19 @@ and `source=video` use it automatically.
 
 ### Party show: floor costume picker, birthday animation, photo (M5-M7)
 
-Built, but not on keys yet (key choice is Q6 in the architecture doc). To try it, open
-`http://localhost:8000/?demo=pick` or `?demo=birthday`, or in the browser console run
-`kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
+Built, but not on keys by default (key choice is Q6 in the architecture doc). To try the proposed
+keys, open `http://localhost:8000/?keys=q6`: `C` floor costume pick (`Space` flips the page while it
+runs), `B` birthday, `F` calibrate the floor, `Esc` back, `H` shows the list on the TV. Keys live in
+one table, `frontend/display/keymap.js`. Without keys: `?demo=pick` or `?demo=birthday`, or in the
+browser console `kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
 
 - **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
   tile they stand on. A keyboard costume change dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
-  Nothing is uploaded yet: where photos go is still open (Q2, Q10).
+  Sharing is off by default (Q2, Q10 open); `KIDSAR_PHOTO_SHARE=drive`, `lan` or `drive,lan` turns
+  on a QR to Google Drive or to a photos-only page on the home Wi-Fi. Setup: `docs/PHOTO_SHARING.md`.
 
 ### Games (M9 prototype)
 
@@ -100,6 +105,19 @@ Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `b
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
 is read only in `backend/kidsar/capture/camera_stream_codec.py`.
+
+### Pose speed on the NUC: CPU vs GPU vs NPU (and on the OAK camera)
+
+Benchmarks YOLO26 pose (n/s/m; YOLO11 optional) at FP16 and INT8 on each OpenVINO device: per setting
+a 10 s warmup, then 20 s of your clip through the game loop (30 fps camera, 15 fps model + gliding). Full guide and the OAK
+findings: [docs/POSE_BENCHMARK.md](docs/POSE_BENCHMARK.md).
+
+```bash
+cd backend && pip install -e '.[bench]'
+python -m kidsar.tools.pose_bench prepare                 # once: export the models (~2 min)
+python -m kidsar.tools.pose_bench run --clip party.mp4    # ~10 min (18 settings); table in bench-results/<host>-<time>/summary.md
+python -m kidsar.tools.oak_pose_bench --ip <camera ip>    # pose on the camera itself (stop my_depthai first)
+```
 
 ## License
 

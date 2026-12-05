@@ -32,7 +32,7 @@ What it installs:
 
 | Where | What |
 |---|---|
-| apt / snap | `redis-server` (bound to 127.0.0.1), git, python3-venv, curl, Chromium |
+| apt / snap | `redis-server` (bound to 127.0.0.1), git, python3-venv, curl, `libgl1` (OpenCV), Chromium |
 | `/etc/udev/rules.d/80-movidius.rules` | OAK USB permissions (harmless with PoE) |
 | `/opt/kidsar/my_depthai` + `venv-broker` | camera broker, pinned to tag `v0.2.0` |
 | `/opt/kidsar/venv-game` | this repo's backend, editable (a `git pull` updates it) |
@@ -40,6 +40,22 @@ What it installs:
 | `/etc/systemd/system/` | `camera-broker.service`, `kidsar.service` (from `deploy/`) |
 | `~/.config/autostart/kidsar-kiosk.desktop` | opens the game at login |
 | `/etc/gdm3/custom.conf` | automatic login (backup in `custom.conf.kidsar-backup`) |
+
+At the end the script checks the game server, the video WebSocket and the camera broker, and
+prints a `WARNING:` line for any that is not right.
+
+### Pose model (once)
+
+The model file `models/yolo11n-pose.onnx` is not in git. Until it exists the game shows video with
+no people. Either copy it from another machine into `~/Ni-os-juegos-/models/`, or build it:
+
+```bash
+scripts/build-pose-model.sh          # as your normal user, no sudo; a few minutes
+sudo systemctl restart kidsar
+```
+
+It builds in a throwaway venv in `/tmp` with CPU-only PyTorch, so the game's venv stays small
+(installing the `export` extra into `venv-game` adds about 5 GB of CUDA libraries).
 
 ## 2. Test it
 
@@ -86,6 +102,13 @@ The game server listens on 127.0.0.1 only (privacy, ARCHITECTURE.md D6); the bro
 stays on `127.0.0.1:5002`.
 
 ## Troubleshooting
+
+- **Setup says `video WebSocket answered 404`:** the game venv has no WebSocket library
+  (`journalctl -u kidsar` shows "No supported WebSocket library detected"). Re-run
+  `sudo scripts/setup-nuc.sh` after a `git pull`; `websockets` is a core dependency since the
+  install dry run.
+- **Camera broker restarts in a loop with `ImportError: libGL.so.1`:** `sudo apt install libgl1`
+  (setup installs it; only a hand-made install misses it).
 
 - **Black screen / desktop instead of the game:** `journalctl -t kidsar-kiosk -b`. If it says no
   Chromium, run `sudo snap install chromium`.

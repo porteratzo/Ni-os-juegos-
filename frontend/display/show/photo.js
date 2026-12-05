@@ -1,6 +1,6 @@
 // Party photo (M7, ARCHITECTURE.md D10): snapshot of the TV picture, saved by the vision service.
-// The QR code is shown only once the photo has a share link; where photos go is still open (Q2),
-// so for now the TV says the photo was saved.
+// The QR code is shown only once the photo has a share link. Sharing is set on the server with
+// KIDSAR_PHOTO_SHARE (docs/PHOTO_SHARING.md); with none, the TV says the photo was saved.
 
 /** Snapshot the canvas as JPEG and POST it. Resolves to the server's {id, status, url}. */
 export async function takePhoto(canvas, fetchFn = fetch) {

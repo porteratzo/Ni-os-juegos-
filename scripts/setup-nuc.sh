@@ -22,7 +22,7 @@ PREFIX=/opt/kidsar
 MY_DEPTHAI_URL=https://github.com/porteratzo/my_depthai.git
 # Must match the tep-shared pin in backend/pyproject.toml (my_depthai v0.2.0 uses tep-shared v0.3.0).
 MY_DEPTHAI_REF=v0.2.0
-KIOSK_USER="${SUDO_USER:-${USER:-}}"
+KIOSK_USER="${SUDO_USER:-${USER:-$(id -un)}}"
 CAMERA_IP=""
 CAMERA_IFACE=""
 DO_KIOSK=1
@@ -118,8 +118,8 @@ GDM_CONF=/etc/gdm3/custom.conf
 as_user() { sudo -u "$KIOSK_USER" -H "$@"; }
 
 set_gdm_autologin() {  # set_gdm_autologin true|false
-    [ -f "$GDM_CONF" ] || { info "no $GDM_CONF (not GDM?); set up automatic login by hand"; return 0; }
-    cp -n "$GDM_CONF" "$GDM_CONF.kidsar-backup" || true
+    [ -f "$GDM_CONF" ] || { info "no $GDM_CONF (not GDM?); set up automatic login by hand"; return 1; }
+    [ -f "$GDM_CONF.kidsar-backup" ] || cp "$GDM_CONF" "$GDM_CONF.kidsar-backup"
     python3 - "$GDM_CONF" "$1" "$KIOSK_USER" <<'PY'
 import re, sys
 path, enable, user = sys.argv[1], sys.argv[2] == "true", sys.argv[3]
@@ -150,7 +150,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     rm -f /etc/systemd/system/kidsar.service /etc/systemd/system/camera-broker.service
     systemctl daemon-reload
     rm -f "$AUTOSTART"
-    set_gdm_autologin false
+    set_gdm_autologin false || true
     info "Done. Kept: apt packages, $PREFIX (venvs, my_depthai), /etc/kidsar, the udev rule."
     exit 0
 fi
@@ -164,11 +164,20 @@ fi
 step "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q git curl python3 python3-venv python3-pip redis-server libusb-1.0-0
+# libgl1 + libglib2.0: OpenCV (opencv-python, pulled in by my_depthai) loads libGL.so.1 and
+# libgthread at import. A desktop install has them already; a minimal/server install does not,
+# and the broker then crash-loops with "ImportError: libGL.so.1".
+apt-get install -y -q git curl python3 python3-venv python3-pip redis-server libusb-1.0-0 \
+    libgl1 libglib2.0-0t64
 if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null \
     && ! command -v google-chrome >/dev/null && [ ! -x /snap/bin/chromium ]; then
     step "Installing Chromium (snap)"
-    snap install chromium
+    # Ubuntu Desktop ships snapd; a minimal/server install may not.
+    if ! command -v snap >/dev/null; then
+        apt-get install -y -q snapd
+        snap wait system seed.loaded || true
+    fi
+    snap install chromium || die "could not install Chromium (snap install chromium); install a browser by hand and re-run"
 fi
 
 step "Redis: localhost only, start at boot"
@@ -229,8 +238,9 @@ step "Game: this repo ($REPO) in $PREFIX/venv-game"
 as_user "$PREFIX/venv-game/bin/pip" install -q --upgrade pip
 as_user "$PREFIX/venv-game/bin/pip" install -q -e "$REPO/backend[redis,pose-openvino]"
 if [ ! -f "$REPO/models/yolo11n-pose.onnx" ]; then
-  echo "  NOTE: no pose model yet. Build models/yolo11n-pose.onnx with 'python -m kidsar.vision.models fetch'"
-  echo "        (needs the export extra, ~1 GB) or copy it from another machine. Until then: video only."
+    info "NOTE: no pose model yet (models/yolo11n-pose.onnx), so the game shows video only."
+    info "      Copy it from another machine, or build it once as $KIOSK_USER (no sudo, about 2 minutes):"
+    info "      scripts/build-pose-model.sh && sudo systemctl restart kidsar"
 fi
 
 # --- 4. settings -------------------------------------------------------------------------------
@@ -272,6 +282,24 @@ if curl -fsS -m 2 http://localhost:8000/health >/dev/null 2>&1; then
 else
     info "game server not answering yet; check: journalctl -u kidsar -n 50"
 fi
+# The TV page gets its video over a WebSocket; check the upgrade works (101), not just /health.
+WS_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 2 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+    -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+    http://localhost:8000/ws/stream || true)"
+if [ "$WS_CODE" = 101 ]; then
+    info "video WebSocket works"
+else
+    info "WARNING: video WebSocket answered $WS_CODE, not 101 (TV will show no video); check: journalctl -u kidsar -n 50"
+fi
+# The broker keeps running while it retries the camera, so "active" here means it started; a
+# crash at import (missing library, bad config) shows up as "activating" or "failed".
+sleep 3
+if systemctl is-active --quiet camera-broker.service \
+    && [ "$(systemctl show -p NRestarts --value camera-broker.service)" = 0 ]; then
+    info "camera broker is running (camera_offline stays true until the camera sends frames)"
+else
+    info "WARNING: camera broker is not running cleanly; check: journalctl -u camera-broker -n 50"
+fi
 
 # --- 6. kiosk ----------------------------------------------------------------------------------
 
@@ -286,8 +314,9 @@ else
     rm -f "$AUTOSTART"
 fi
 if [ "$DO_AUTOLOGIN" -eq 1 ]; then
-    set_gdm_autologin true
-    info "automatic login for $KIOSK_USER is on ($GDM_CONF)"
+    if set_gdm_autologin true; then
+        info "automatic login for $KIOSK_USER is on ($GDM_CONF)"
+    fi
 fi
 
 step "Done"

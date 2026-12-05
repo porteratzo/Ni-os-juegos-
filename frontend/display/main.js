@@ -5,6 +5,7 @@ import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
+import { createShowKeys, helpLines, keysEnabled } from "/static/display/keymap.js";
 import { floorMap, screenQuad } from "/static/display/show/floor.js";
 import { createGames, GAMES } from "/static/display/games/games.js";
 
@@ -64,8 +65,17 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       waitForLink,
       beep,
     });
-    // Keys for the show are not bound until Q6 is decided (docs/ARCHITECTURE.md §13).
-    window.kidsar.show = show;
+    // Show keys: the Q6 proposal (keymap.js), only with ?keys=q6 until Q6 is decided (ARCHITECTURE §13).
+    const showActions = {
+      pick: () => show.pick(),
+      nextPage: () => show.nextPage(),
+      birthday: () => show.birthday(),
+      cancel: () => show.cancel(),
+      calibrate: calibrateFloor,
+      help: () => showHelp(helpLines(undefined, Object.keys(showActions))),
+    };
+    const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode: () => show.mode }) : null;
+    window.kidsar.show = show; // window.kidsar already holds { games }
     const demo = params.get("demo");
     if (demo === "pick") show.pick();
     if (demo === "birthday") show.birthday();
@@ -84,10 +94,43 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       },
     });
     window.addEventListener("keydown", (ev) => {
+      if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const action = showKeys && showKeys.handleKey(ev.key);
+      if (action) {
+        if (action !== "help") helpEl.classList.remove("show"); // keep the countdown visible
+        ev.preventDefault();
+        return;
+      }
       if (picker.handleKey(ev.key)) ev.preventDefault();
     });
   })
   .catch((e) => console.error("costume list failed to load", e));
+
+async function calibrateFloor() {
+  showText("Calibrando el suelo…");
+  try {
+    const r = await (await fetch("/api/floor/calibrate", { method: "POST" })).json();
+    showText(r.ok ? "Suelo calibrado ✔" : `No se pudo calibrar: ${r.error}`, 4000);
+  } catch (e) {
+    showText("No se pudo calibrar (sin conexión con el servidor)", 4000);
+  }
+}
+
+const helpEl = document.getElementById("help");
+let helpTimer = 0;
+function showHelp(lines) {
+  helpEl.textContent = lines.join("\n");
+  helpEl.classList.add("show");
+  clearTimeout(helpTimer);
+  helpTimer = setTimeout(() => helpEl.classList.remove("show"), 6000);
+}
+
+function showText(text, ms = 2000) {
+  banner.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
+  banner.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => banner.classList.remove("show"), ms);
+}
 
 let bannerTimer = 0;
 function showBanner(e) {

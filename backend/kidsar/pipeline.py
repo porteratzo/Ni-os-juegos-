@@ -22,7 +22,8 @@ class Metrics:
     frames: int = 0
     fps: float = 0.0
     last_timing_ms: dict | None = None
-    camera_offline: bool = False
+    # No frame yet means no camera: start offline, the first real frame clears it.
+    camera_offline: bool = True
 
 
 class Pipeline:
