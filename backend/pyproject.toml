@@ -21,6 +21,7 @@ pose = ["onnxruntime>=1.17", "opencv-python-headless>=4.8"]
 pose-openvino = ["onnxruntime-openvino>=1.17", "opencv-python-headless>=4.8"]
 video = ["opencv-python-headless>=4.8"]
 export = ["ultralytics>=8.3", "onnx", "onnxslim"]
+compare = ["pycocotools", "opencv-python-headless>=4.8"]  # tools/pose_compare (COCO AP)
 
 [build-system]
 requires = ["setuptools>=68"]
