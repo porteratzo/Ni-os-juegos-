@@ -1,0 +1,50 @@
+name: tests
+
+# Runs the hardware-free test suites. No camera, Redis server, GPU or pose model is needed:
+# Redis is faked (fakeredis) and the one test that needs models/yolo11n-pose.onnx skips itself.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 = minimum (tep-shared needs it) and Ubuntu 24.04 on the NUC; 3.13 = newest.
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install
+        # pose = onnxruntime + OpenCV (CPU), so the pose and video-file tests run too.
+        run: pip install -e '.[dev,pose]'
+      - name: Test
+        run: python -m pytest -rs
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Test
+        run: node --test frontend/tests/*.test.mjs

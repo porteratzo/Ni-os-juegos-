@@ -15,6 +15,8 @@ node --test frontend/tests/*.test.mjs             # frontend tests (geometry, co
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
 
+CI (`.github/workflows/tests.yml`) runs both suites on every pull request and on pushes to `main`.
+
 ### Costumes (M2)
 
 Five placeholder costumes: Gorra roja, Superhéroe (cape + mask), Mago, Rey y reina, Gatito.
