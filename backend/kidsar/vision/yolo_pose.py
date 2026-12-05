@@ -2,8 +2,12 @@
 
 One forward pass finds every person (box + 17 keypoints), so the cost does not grow with the
 number of kids. The model file comes from `python -m kidsar.vision.models fetch` (models/ is
-git-ignored). Expected ONNX output: (1, 56, N) = 4 box (cx, cy, w, h in input pixels) + 1 person
-score + 17 x (x, y, conf), which is what an Ultralytics `format=onnx` pose export produces.
+git-ignored). Two ONNX output layouts are understood, both from Ultralytics `format=onnx` exports:
+
+- (1, 56, N): 4 box (cx, cy, w, h in input pixels) + 1 person score + 17 x (x, y, conf), before
+  NMS (YOLO11; YOLO26 exported with `end2end=False`). NMS runs here.
+- (1, N, 57): x0, y0, x1, y1, score, class + 17 x (x, y, conf), already de-duplicated by the
+  model (YOLO26's default NMS-free "end-to-end" head). No NMS needed.
 
 IDs are left at 0: the tracker (kidsar.tracking) assigns stable ones.
 """
@@ -49,15 +53,21 @@ class YoloPose:
         self.input_name = inp.name
         _, _, self.in_h, self.in_w = (int(d) for d in inp.shape)
         out_shape = self.session.get_outputs()[0].shape
-        if out_shape[1] != 5 + 3 * NUM_KEYPOINTS:
-            raise ValueError(f"unexpected pose model output {out_shape}; need (1, 56, N)")
+        if out_shape[1] == 5 + 3 * NUM_KEYPOINTS:
+            self.end2end = False
+        elif out_shape[-1] == 6 + 3 * NUM_KEYPOINTS:
+            self.end2end = True
+        else:
+            raise ValueError(f"unexpected pose model output {out_shape}; need (1, 56, N) or (1, N, 57)")
         self.score_threshold, self.iou_threshold, self.max_people = score_threshold, iou_threshold, max_people
 
     # --- PoseEstimator
     def estimate(self, image: np.ndarray, t: float) -> list[Person]:
         blob, scale, pad_x, pad_y = self._letterbox(image)
-        out = self.session.run(None, {self.input_name: blob})[0][0].T  # (N, 56)
-        return self._decode(out, image.shape[1], image.shape[0], scale, pad_x, pad_y)
+        out = self.session.run(None, {self.input_name: blob})[0][0]
+        if getattr(self, "end2end", False):
+            return self._decode(to_rows(out), image.shape[1], image.shape[0], scale, pad_x, pad_y, nms_needed=False)
+        return self._decode(out.T, image.shape[1], image.shape[0], scale, pad_x, pad_y)  # (N, 56)
 
     # --- internals
     def _letterbox(self, image: np.ndarray) -> tuple[np.ndarray, float, float, float]:
@@ -72,14 +82,18 @@ class YoloPose:
         blob = canvas.transpose(2, 0, 1)[None].astype(np.float32) / 255.0
         return blob, scale, float(pad_x), float(pad_y)
 
-    def _decode(self, out: np.ndarray, w: int, h: int, scale: float, pad_x: float, pad_y: float) -> list[Person]:
+    def _decode(self, out: np.ndarray, w: int, h: int, scale: float, pad_x: float, pad_y: float,
+                nms_needed: bool = True) -> list[Person]:
         keep = out[:, 4] >= self.score_threshold
         out = out[keep]
         if not len(out):
             return []
         cx, cy, bw, bh = out[:, 0], out[:, 1], out[:, 2], out[:, 3]
         boxes = np.stack([cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], axis=1)
-        order = nms(boxes, out[:, 4], self.iou_threshold)[: self.max_people]
+        if nms_needed:
+            order = nms(boxes, out[:, 4], self.iou_threshold)[: self.max_people]
+        else:
+            order = [int(i) for i in np.argsort(-out[:, 4])][: self.max_people]
         people = []
         for i in order:
             x0, y0, x1, y1 = boxes[i]
@@ -97,6 +111,13 @@ class YoloPose:
                 keypoints=[Keypoint(float(x), float(y), float(c)) for x, y, c in zip(kx, ky, kp[:, 2])],
             ))
         return people
+
+
+def to_rows(e2e: np.ndarray) -> np.ndarray:
+    """End-to-end rows (N, 57) x0 y0 x1 y1 score cls kps -> the (N, 56) cx cy w h score kps layout."""
+    x0, y0, x1, y1 = e2e[:, 0], e2e[:, 1], e2e[:, 2], e2e[:, 3]
+    box = np.stack([(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0], axis=1)
+    return np.concatenate([box, e2e[:, 4:5], e2e[:, 6:]], axis=1)
 
 
 def nms(boxes: np.ndarray, scores: np.ndarray, iou_threshold: float) -> list[int]:
