@@ -16,7 +16,7 @@ class Settings:
     # fake: walking stick figures; yolo: real pose model + tracker; none: no people (raw video).
     # Default: fake for synthetic, yolo for redis/video (none if the model file is missing).
     pose: str = ""
-    pose_model: str = ""  # default: models/yolo11n-pose.onnx
+    pose_model: str = ""  # default: models/yolo26n-pose.onnx
     pose_threads: int = 0  # onnxruntime intra-op threads; 0 = runtime default
     video_path: str = ""  # for source=video
     # Model rate and costume gliding (kidsar/timing.py). 15 fps + glide was picked from side-by-side
