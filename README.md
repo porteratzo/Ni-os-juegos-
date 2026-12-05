@@ -58,16 +58,19 @@ and `source=video` use it automatically.
 
 ### Party show: floor costume picker, birthday animation, photo (M5-M7)
 
-Built, but not on keys yet (key choice is Q6 in the architecture doc). To try it, open
-`http://localhost:8000/?demo=pick` or `?demo=birthday`, or in the browser console run
-`kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
+Built, but not on keys by default (key choice is Q6 in the architecture doc). To try the proposed
+keys, open `http://localhost:8000/?keys=q6`: `C` floor costume pick (`Space` flips the page while it
+runs), `B` birthday, `F` calibrate the floor, `Esc` back, `H` shows the list on the TV. Keys live in
+one table, `frontend/display/keymap.js`. Without keys: `?demo=pick` or `?demo=birthday`, or in the
+browser console `kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
 
 - **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
   tile they stand on. A keyboard costume change dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
-  Nothing is uploaded yet: where photos go is still open (Q2, Q10).
+  Sharing is off by default (Q2, Q10 open); `KIDSAR_PHOTO_SHARE=drive`, `lan` or `drive,lan` turns
+  on a QR to Google Drive or to a photos-only page on the home Wi-Fi. Setup: `docs/PHOTO_SHARING.md`.
 
 ### Floor calibration (ArUco tags)
 

@@ -68,6 +68,15 @@ def test_qr_svg_is_svg():
     assert qr_svg("https://example.test/p/abc").lstrip().startswith("<svg")
 
 
+def test_qr_svg_loads_as_an_image():
+    # Regression: the TV draws the QR via <img src=qr.svg>; without the SVG namespace the browser
+    # refuses to render it and the TV fell back to "¡Foto guardada!" even with a share link.
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(qr_svg("https://example.test/p/abc"))
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+
+
 def test_photo_endpoints(tmp_path):
     s = Settings(width=160, height=90, floor_file=str(tmp_path / "f.json"), photo_dir=str(tmp_path))
     store = PhotoStore(tmp_path, FakeUploader())
