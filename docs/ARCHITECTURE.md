@@ -209,6 +209,30 @@ Esc: back to live from anywhere
 - `props.py`: per-frame tag detection, prop pose (4 corners, centre, angle, size), short hold when lost, nearest-wrist owner.
 - `scripts/print_tags.py` (built, floor tags only): printable A4 PDF, one 15 cm tag per page. Prop tags (10-29) come with M8.
 
+### 5.7 Games (`frontend/display/games/`)
+
+Prototype built 2026-12-05 (M9, first part). Three cooperative games for small kids, placeholder art
+drawn with canvas shapes (no image files, nothing copyrighted), sounds made with WebAudio (no files).
+The costumes stay on while playing. Every game: 3-2-1 intro with its name and a one-line hint, a
+60 s round with a shared score and a timer in the top right, then "¡Bravo! N globos" for 6 s and
+back to live. Nobody loses: there is one team score, and missed targets just go away.
+
+| Game | id | How it plays | Uses |
+|------|----|--------------|------|
+| ¡Revienta los globos! | `balloons` | Balloons float up; touch one with a hand to pop it. | wrists |
+| ¡Copia la pose! | `poses` | A stick-figure card shows a pose (arms up, star, one hand up, hands on head, hands on hips); each kid who holds it 0.4 s gets stars around the head; next pose when everyone in view did it, or after 8 s. | shoulders, hips, wrists, nose; thresholds scale with each kid's torso, so they work for any height |
+| ¡Pisa las estrellas! | `stars` | 3 stars on the floor; step on one to collect it, a new one appears away from the kids. | ankles mapped onto the floor (D14 calibration, else the bottom-35% fallback) |
+
+- `games.js` is the runner (intro, play, result) and, like `show.js`, has no DOM, so the whole flow
+  is unit-tested in Node (`frontend/tests/games.test.mjs`). Each game exposes `update(t, people,
+  {aspect, map})` and `drawUnder`/`drawOver`; adding one is a new file plus a line in `GAMES`.
+- A party show moment (costume pick, birthday) and a game never run together: starting one stops
+  the other.
+- Not bound to keys yet (Q6, Q11). Start with `?demo=balloons|poses|stars`, or
+  `kidsar.games.start("balloons")` / `kidsar.games.stop()` in the browser console.
+- Tested only on synthetic stick figures so far. Thresholds (hit margin, pose rules, star reach)
+  need a check with real kids on the recorded clips or the NUC.
+
 ## 6. Interface contract (vision service ⇄ browser)
 
 WebSocket `/ws/stream` binary message: `[4-byte big-endian header length][JSON header][JPEG bytes]`.
@@ -335,7 +359,7 @@ Updated 2026-12-03 (omar): party features come first, phone remote last.
 8. **M6, birthday moment:** shared countdown, "¡Feliz cumpleaños Antonio y Alex!" animation (confetti, balloons, fireworks), names in config.
 9. **M7, party photo + QR:** snapshot at the end of the animation, save on the NUC, upload to the shared folder, QR on screen, local fallback (D10).
 10. **M8, magic props:** ArUco props (D15): Captain America shield, Mjölnir, and more from the 12 characters; prop art on the tag, owner by nearest wrist, simple reactions (sparkles, thunder).
-11. **M9, games:** reactive effects (coins on jump, glow with arms up), floor games using the calibrated floor (floor is lava, stepping stones), then segmentation games.
+11. **M9, games:** reactive effects (coins on jump, glow with arms up), floor games using the calibrated floor (floor is lava, stepping stones), then segmentation games. Prototype of three games built 2026-12-05 (§5.7): balloons, copy the pose, floor stars.
 12. **M10, camera-side upgrades (in `my_depthai`):** aligned depth stream, optional on-device pose.
 13. **M11, phone remote:** control page and `/ws/control`; the same actions as the keys (costume pick, birthday, photo).
 
@@ -359,6 +383,7 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q8 | Which magic props, and are they needed for the party? | A: shield + Mjölnir, after the party features | ⬜ awaiting your decision |
 | Q9 | Floor tags: picked up after calibration, or left under a mat? | A: pick them up | ⬜ awaiting your decision |
 | Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ⬜ awaiting your decision |
+| Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ⬜ awaiting your decision |
 
 ### Q1. Which 12 characters?
 
@@ -499,4 +524,24 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
   game stays on 127.0.0.1. Setup and caveats (firewall, guest-network isolation):
   `docs/PHOTO_SHARING.md`.
 - **Recommendation:** A, it keeps the live video private and still works offline.
+- **Status:** ⬜ awaiting your decision
+
+### Q11. Games at the party, and how they start
+
+- **Background:** Three game prototypes exist (§5.7, `frontend/display/games/`): balloons, copy the
+  pose, floor stars. They start only from the URL (`?demo=balloons`) or the browser console, because
+  keys are still open (Q6). Rounds are 60 s (`GAME_CFG` in `games.js`), easy to change. None has been
+  tried with real kids yet.
+- **Options:**
+  - **A. All three, one key cycles them:** `J` (juego) starts the next game, `Esc` stops it (adds
+    to the Q6 proposal). Pros: one key to remember; variety for kids of different ages. Cons: the
+    adult must press `J` up to three times to reach a given game.
+  - **B. One key per game** (e.g. `G` balloons, `H` poses, `J` stars). Pros: direct. Cons: three more
+    keys to remember on the day.
+  - **C. Only balloons and poses** (skip floor stars). Pros: they need no floor calibration and
+    work anywhere in the frame. Cons: drops the game that uses the floor work (D14).
+  - **D. No games at the party** (keep them for later). Pros: all focus on M4-M7. Cons: the kids
+    get costumes and the birthday moment only.
+- **Recommendation:** A, after M4-M7 are done; balloons is the most likely hit with 3-6 year olds.
+  Try each once with the kids before the party to tune thresholds.
 - **Status:** ⬜ awaiting your decision

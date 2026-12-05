@@ -6,6 +6,8 @@ import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
 import { createShowKeys, helpLines, keysEnabled } from "/static/display/keymap.js";
+import { floorMap, screenQuad } from "/static/display/show/floor.js";
+import { createGames, GAMES } from "/static/display/games/games.js";
 
 const params = new URLSearchParams(location.search);
 const MIRROR = params.get("mirror") !== "0";
@@ -20,6 +22,12 @@ if (DEBUG) hud.style.display = "block";
 let effect = null; // the active costume; null = none
 const perKid = new Map(); // kid id -> costume picked on the floor (overrides `effect` for that kid)
 let show = null; // party show (countdown, floor picker, birthday, photo)
+// Games (M9). Keys are not bound until Q6/Q11 are decided; use ?demo=<game> or the console.
+const games = createGames({ beep });
+const startGame = games.start;
+games.start = (n) => { if (show) show.cancel(); startGame(n); }; // a game ends a show moment, and vice versa (draw)
+window.kidsar = { games };
+if (GAMES[params.get("demo")]) games.start(params.get("demo"));
 let qrImage = null;
 let latest = null; // newest decoded {bitmap, header}; rendering always uses the newest only
 let lastRender = 0;
@@ -67,7 +75,7 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       help: () => showHelp(helpLines(undefined, Object.keys(showActions))),
     };
     const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode: () => show.mode }) : null;
-    window.kidsar = { show };
+    window.kidsar.show = show; // window.kidsar already holds { games }
     const demo = params.get("demo");
     if (demo === "pick") show.pick();
     if (demo === "birthday") show.birthday();
@@ -156,7 +164,7 @@ function draw(now) {
   requestAnimationFrame(draw);
   const offline = !latest || latest.offline || now - lastMsgAt > 1500;
   statusEl.style.display = offline ? "flex" : "none";
-  const animating = show && show.active;
+  const animating = (show && show.active) || games.active;
   if (offline || (latest.header === lastRender && !animating)) return;
   lastRender = latest.header;
   const { bitmap, header } = latest;
@@ -173,8 +181,13 @@ function draw(now) {
     keypoints: p.keypoints.map((k) => ({ ...k, x: MIRROR ? 1 - k.x : k.x })),
   }));
   const t = now / 1000;
+  // One thing at a time: a party show moment (pick, birthday) takes over from a game.
+  if (show && (show.active || show.starting) && games.active) games.stop();
   const shoot = show ? show.update(t, people, header, MIRROR) : false;
   if (show) show.drawUnder(ctx, W, H, t, header, MIRROR);
+  const map = floorMap(screenQuad(header.floor, MIRROR));
+  games.update(t, people, { aspect: W / H, map });
+  games.drawUnder(ctx, W, H, t, map);
   // Costumes: each kid's floor pick, else the keyboard costume.
   const groups = new Map();
   for (const p of people) {
@@ -185,6 +198,7 @@ function draw(now) {
   }
   for (const [e, ps] of groups) e.draw(ctx, ps, W, H, t);
   if (show) show.drawOver(ctx, W, H, t);
+  games.drawOver(ctx, W, H, t);
   if (shoot) {
     // The photo is exactly this frame: video + costumes + animation (D10).
     show.capture(t).then((ph) => {
