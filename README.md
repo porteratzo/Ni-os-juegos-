@@ -91,6 +91,19 @@ The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Red
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
 is read only in `backend/kidsar/capture/camera_stream_codec.py`.
 
+### Pose speed on the NUC: CPU vs GPU vs NPU (and on the OAK camera)
+
+Benchmarks YOLO26 pose (n/s/m; YOLO11 optional) at FP16 and INT8 on each OpenVINO device: per setting
+a 10 s warmup, then 20 s of your clip through the game loop (30 fps camera, 15 fps model + gliding). Full guide and the OAK
+findings: [docs/POSE_BENCHMARK.md](docs/POSE_BENCHMARK.md).
+
+```bash
+cd backend && pip install -e '.[bench]'
+python -m kidsar.tools.pose_bench prepare                 # once: export the models (~2 min)
+python -m kidsar.tools.pose_bench run --clip party.mp4    # ~10 min (18 settings); table in bench-results/<host>-<time>/summary.md
+python -m kidsar.tools.oak_pose_bench --ip <camera ip>    # pose on the camera itself (stop my_depthai first)
+```
+
 ## License
 
 AGPL-3.0, see [LICENSE](LICENSE). Chosen because the pose model weights (Ultralytics YOLO11n-pose) are AGPL-3.0.
