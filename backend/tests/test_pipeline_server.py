@@ -64,3 +64,23 @@ def test_silence_becomes_offline_message():
     item = p.wait_newer(0, timeout=1)
     p.stop()
     assert item is not None and decode_message(item[1])[0].camera_offline
+
+
+def test_camera_counts_as_offline_until_first_frame():
+    # Regression (NUC install dry run): /health said camera_offline=false for the first second
+    # after start, before any frame had arrived, so setup-nuc.sh reported a healthy camera while
+    # the broker was crash-looping.
+    p = Pipeline(ScriptedSource([]), FakePose(1), stale_after_s=60)
+    p.start()
+    time.sleep(0.05)
+    offline_before = p.metrics.camera_offline
+    p.stop()
+    assert offline_before
+
+
+def test_first_real_frame_clears_offline():
+    p = Pipeline(ScriptedSource([Frame(_img(), int(time.time() * 1000))]), FakePose(1))
+    p.start()
+    p.wait_newer(0, timeout=1)
+    p.stop()
+    assert not p.metrics.camera_offline

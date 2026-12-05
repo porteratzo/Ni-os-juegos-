@@ -6,6 +6,9 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
+    # The TV page streams over a WebSocket; without a WebSocket library uvicorn answers 404 to
+    # /ws/stream. Must be a core dependency, not only in `dev` (where the tests get it).
+    "websockets>=12",
     "numpy",
     "pillow",
     "segno>=1.6",  # QR codes for party photos (pure Python, BSD)
@@ -15,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "websockets", "fakeredis>=2.20", "redis>=5"]
+dev = ["pytest", "httpx", "fakeredis>=2.20", "redis>=5"]
 redis = ["redis>=5"]
 # Pose: pick ONE runtime. On the NUC prefer pose-openvino (Intel, ~1.7x faster); they conflict.
 pose = ["onnxruntime>=1.17", "opencv-python-headless>=4.8"]
