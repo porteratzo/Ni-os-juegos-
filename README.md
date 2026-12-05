@@ -1,6 +1,6 @@
 # Ni-os-juegos-
 
-AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md). Working rules for Claude: [CLAUDE.md](CLAUDE.md).
+AR party game for kids. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md). Party day: [docs/PARTY_RUNBOOK.md](docs/PARTY_RUNBOOK.md). Working rules for Claude: [CLAUDE.md](CLAUDE.md).
 
 ## Status: M0 skeleton (no camera, no Redis, runs anywhere)
 
@@ -11,7 +11,7 @@ protocol to a display page that draws a cap on each head.
 cd backend && pip install -e '.[dev]'
 python -m kidsar.server            # http://127.0.0.1:8000/   (add ?debug for fps/latency/skeleton)
 python -m pytest                   # backend tests
-node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker)
+node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker, games)
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
 
@@ -57,6 +57,46 @@ The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run
 machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
 and `source=video` use it automatically.
 
+### Party show: floor costume picker, birthday animation, photo (M5-M7)
+
+Built, but not on keys by default (key choice is Q6 in the architecture doc). To try the proposed
+keys, open `http://localhost:8000/?keys=q6`: `C` floor costume pick (`Space` flips the page while it
+runs), `B` birthday, `F` calibrate the floor, `Esc` back, `H` shows the list on the TV. Keys live in
+one table, `frontend/display/keymap.js`. Without keys: `?demo=pick` or `?demo=birthday`, or in the
+browser console `kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
+
+- **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
+  tile they stand on. A keyboard costume change dresses everyone the same again.
+- **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
+  fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
+- **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
+  Sharing is off by default (Q2, Q10 open); `KIDSAR_PHOTO_SHARE=drive`, `lan` or `drive,lan` turns
+  on a QR to Google Drive or to a photos-only page on the home Wi-Fi. Setup: `docs/PHOTO_SHARING.md`.
+
+### Games (M9 prototype)
+
+Three cooperative games with placeholder art, not on keys yet (Q6, Q11). Open
+`http://localhost:8000/?demo=balloons`, `?demo=poses` or `?demo=stars`, or run
+`kidsar.games.start("balloons")` / `kidsar.games.stop()` in the browser console.
+
+- **¡Revienta los globos!** pop rising balloons with your hands.
+- **¡Copia la pose!** copy the stick figure (arms up, star, one hand up, hands on head, on hips).
+- **¡Pisa las estrellas!** step on the stars on the floor (uses the floor calibration if present).
+
+Each round: 3-2-1, 60 s with a shared score, then "¡Bravo!". Details: ARCHITECTURE.md §5.7.
+
+### Floor calibration (ArUco tags)
+
+```bash
+python scripts/print_tags.py                          # floor_tags.pdf: print at 100%, matte paper
+# lay the 4 tags at the corners of the play area (any order), camera running, then:
+curl -X POST http://localhost:8000/api/floor/calibrate
+```
+
+The play area is saved to `KIDSAR_FLOOR_FILE` (default `~/.local/share/kidsar/floor.json`), so the
+tags can be picked up. Recalibrate if the camera moves. Without a calibration the picker uses the
+bottom 35% of the picture. Needs OpenCV (`pip install -e '.[pose]'` or `'.[video]'`).
+
 ### On the NUC (M3)
 
 One script sets up Redis, the camera broker, boot services and the fullscreen TV page:
@@ -66,6 +106,19 @@ Settings are env vars (`KIDSAR_PORT`, `KIDSAR_FPS`, `KIDSAR_WIDTH`, ...); see `b
 The server binds to 127.0.0.1 by default. The camera link (`my_depthai` over Redis) arrives in M1a.
 The Redis message format comes from the `tep-shared` package (pinned in `backend/pyproject.toml`) and
 is read only in `backend/kidsar/capture/camera_stream_codec.py`.
+
+### Pose speed on the NUC: CPU vs GPU vs NPU (and on the OAK camera)
+
+Benchmarks YOLO26 pose (n/s/m; YOLO11 optional) at FP16 and INT8 on each OpenVINO device: per setting
+a 10 s warmup, then 20 s of your clip through the game loop (30 fps camera, 15 fps model + gliding). Full guide and the OAK
+findings: [docs/POSE_BENCHMARK.md](docs/POSE_BENCHMARK.md).
+
+```bash
+cd backend && pip install -e '.[bench]'
+python -m kidsar.tools.pose_bench prepare                 # once: export the models (~2 min)
+python -m kidsar.tools.pose_bench run --clip party.mp4    # ~10 min (18 settings); table in bench-results/<host>-<time>/summary.md
+python -m kidsar.tools.oak_pose_bench --ip <camera ip>    # pose on the camera itself (stop my_depthai first)
+```
 
 ## License
 

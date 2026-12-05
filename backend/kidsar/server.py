@@ -8,15 +8,18 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .capture.redis_camera import RedisCamera
 from .capture.synthetic import SyntheticCamera
 from .capture.video_file import VideoFile
 from .config import Settings
+from .photos import MAX_BYTES, PhotoStore, qr_svg
 from .pipeline import Pipeline
+from .sharing import build_uploader, parse_modes
+from .tags.floor import CalibrationError, FloorCalibration, calibrate
 from .timing import PoseScheduler
 from .tracking.tracker import Tracker
 from .vision.fake_pose import FakePose, NoPose
@@ -65,16 +68,34 @@ def build_pipeline(s: Settings) -> Pipeline:
     return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler)
 
 
-def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None) -> FastAPI:
+def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None,
+               photos: Optional[PhotoStore] = None, start_lan: bool = True) -> FastAPI:
     s = settings or Settings.from_env()
     pipe = pipeline or build_pipeline(s)
+    share_modes = parse_modes(s.photo_share)  # fail fast on a typo in KIDSAR_PHOTO_SHARE
+    photo_store = photos or PhotoStore(s.photo_dir, build_uploader(s))
+    try:
+        saved = FloorCalibration.load(s.floor_file)
+        if saved:
+            pipe.floor = saved.quad
+            log.info("floor calibration loaded from %s", s.floor_file)
+    except (ValueError, KeyError, OSError) as e:
+        log.warning("ignoring unreadable floor calibration %s: %s", s.floor_file, e)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         pipe.start()
+        lan = None
+        if "lan" in share_modes and start_lan:
+            from .sharing.lan import LanServer
+
+            lan = LanServer(photo_store, s.photo_lan_host, s.photo_lan_port)
+            lan.start()
         try:
             yield
         finally:
+            if lan:
+                lan.stop()
             pipe.stop()
 
     app = FastAPI(title="kidsar", lifespan=lifespan)
@@ -103,6 +124,64 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
                 await ws.send_bytes(msg)
         except (WebSocketDisconnect, RuntimeError):
             return
+
+    # --- floor calibration (D14)
+    @app.get("/api/floor")
+    def floor() -> dict:
+        return {"calibrated": pipe.floor is not None, "quad": pipe.floor}
+
+    @app.post("/api/floor/calibrate")
+    def floor_calibrate() -> JSONResponse:
+        image = pipe.latest_image()
+        if image is None:
+            return JSONResponse({"ok": False, "error": "no camera frame yet"}, status_code=503)
+        try:
+            cal = calibrate(image)
+        except CalibrationError as e:
+            return JSONResponse({"ok": False, "error": str(e), "found": e.found}, status_code=422)
+        except ImportError:
+            return JSONResponse({"ok": False, "error": "OpenCV missing: pip install -e '.[pose]'"},
+                                status_code=501)
+        cal.save(s.floor_file)
+        pipe.floor = cal.quad
+        return JSONResponse({"ok": True, "quad": cal.quad, "file": str(s.floor_file)})
+
+    # --- party photos (D10)
+    @app.post("/api/photo")
+    async def photo_upload(request: Request) -> JSONResponse:
+        body = await request.body()
+        if len(body) > MAX_BYTES:
+            raise HTTPException(413, "photo too large")
+        try:
+            photo = await asyncio.get_running_loop().run_in_executor(None, photo_store.save, body)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return JSONResponse(photo.to_dict(), status_code=201)
+
+    @app.get("/api/photo/share")
+    def photo_share() -> dict:
+        return {"modes": share_modes, "uploader": type(photo_store.uploader).__name__ if photo_store.uploader else None}
+
+    @app.get("/api/photo/{photo_id}")
+    def photo_status(photo_id: str) -> dict:
+        photo = photo_store.get(photo_id)
+        if photo is None:
+            raise HTTPException(404, "no such photo")
+        return photo.to_dict()
+
+    @app.get("/api/photo/{photo_id}/image.jpg")
+    def photo_image(photo_id: str) -> FileResponse:
+        photo = photo_store.get(photo_id)
+        if photo is None or not photo.path.exists():
+            raise HTTPException(404, "no such photo")
+        return FileResponse(photo.path, media_type="image/jpeg")
+
+    @app.get("/api/photo/{photo_id}/qr.svg")
+    def photo_qr(photo_id: str) -> Response:
+        photo = photo_store.get(photo_id)
+        if photo is None or not photo.url:
+            raise HTTPException(404, "photo has no share link")
+        return Response(qr_svg(photo.url), media_type="image/svg+xml")
 
     @app.get("/")
     def display() -> FileResponse:

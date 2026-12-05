@@ -35,6 +35,18 @@ class Settings:
     camera_id: str = "camera_1"
     camera_output: str = "preview"
     stale_after_s: float = 1.0
+    # Floor calibration (D14), written by POST /api/floor/calibrate.
+    floor_file: str = "~/.local/share/kidsar/floor.json"
+    # Party photos (D10): saved here first; nothing is uploaded until a destination is chosen (Q2).
+    photo_dir: str = "~/.local/share/kidsar/photos"
+    # Where photos are shared (prototypes for Q2/Q10, kidsar/sharing/, docs/PHOTO_SHARING.md):
+    # none (default, local only) | drive | lan | drive,lan (Drive, else the NUC's Wi-Fi page).
+    photo_share: str = "none"
+    photo_drive_state: str = "~/.config/kidsar/drive.json"  # written by `python -m kidsar.sharing.drive auth`
+    # The photos-only page for phones (Q10 A). Only this listener is on the LAN; the game stays on `host`.
+    photo_lan_host: str = "0.0.0.0"
+    photo_lan_port: int = 8001
+    photo_lan_url: str = ""  # e.g. http://192.168.1.50:8001; empty = detect the NUC's LAN address
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -58,4 +70,11 @@ class Settings:
             camera_id=_env("CAMERA_ID", d.camera_id),
             camera_output=_env("CAMERA_OUTPUT", d.camera_output),
             stale_after_s=float(_env("STALE_AFTER_S", str(d.stale_after_s))),
+            floor_file=_env("FLOOR_FILE", d.floor_file),
+            photo_dir=_env("PHOTO_DIR", d.photo_dir),
+            photo_share=_env("PHOTO_SHARE", d.photo_share),
+            photo_drive_state=_env("PHOTO_DRIVE_STATE", d.photo_drive_state),
+            photo_lan_host=_env("PHOTO_LAN_HOST", d.photo_lan_host),
+            photo_lan_port=int(_env("PHOTO_LAN_PORT", str(d.photo_lan_port))),
+            photo_lan_url=_env("PHOTO_LAN_URL", d.photo_lan_url),
         )
