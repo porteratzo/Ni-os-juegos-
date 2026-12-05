@@ -11,7 +11,7 @@ protocol to a display page that draws a cap on each head.
 cd backend && pip install -e '.[dev]'
 python -m kidsar.server            # http://127.0.0.1:8000/   (add ?debug for fps/latency/skeleton)
 python -m pytest                   # backend tests
-node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker)
+node --test frontend/tests/*.test.mjs             # frontend tests (geometry, costumes, picker, games)
 python scripts/make_placeholder_art.py            # regenerate placeholder costume art
 ```
 
@@ -66,6 +66,18 @@ Built, but not on keys yet (key choice is Q6 in the architecture doc). To try it
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
   Nothing is uploaded yet: where photos go is still open (Q2, Q10).
+
+### Games (M9 prototype)
+
+Three cooperative games with placeholder art, not on keys yet (Q6, Q11). Open
+`http://localhost:8000/?demo=balloons`, `?demo=poses` or `?demo=stars`, or run
+`kidsar.games.start("balloons")` / `kidsar.games.stop()` in the browser console.
+
+- **¡Revienta los globos!** pop rising balloons with your hands.
+- **¡Copia la pose!** copy the stick figure (arms up, star, one hand up, hands on head, on hips).
+- **¡Pisa las estrellas!** step on the stars on the floor (uses the floor calibration if present).
+
+Each round: 3-2-1, 60 s with a shared score, then "¡Bravo!". Details: ARCHITECTURE.md §5.7.
 
 ### Floor calibration (ArUco tags)
 

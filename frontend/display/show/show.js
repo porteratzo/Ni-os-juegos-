@@ -42,6 +42,7 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
   const api = {
     get mode() { return mode; },
     get active() { return mode !== "live"; },
+    get starting() { return pending !== null; },
     get photo() { return photo; },
     pick(p = page) { pending = { mode: "pick", page: p }; },
     birthday() { pending = { mode: "birthday" }; },
