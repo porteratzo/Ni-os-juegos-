@@ -84,3 +84,16 @@ def test_first_real_frame_clears_offline():
     p.wait_newer(0, timeout=1)
     p.stop()
     assert not p.metrics.camera_offline
+
+
+def test_private_art_listing(tmp_path, monkeypatch):
+    import kidsar.server as srv
+
+    (tmp_path / "bluey").mkdir()
+    (tmp_path / "bluey" / "ears.png").write_bytes(b"\x89PNG")
+    (tmp_path / "empty").mkdir()
+    monkeypatch.setattr(srv, "PRIVATE_ART", tmp_path)
+    s = Settings(width=160, height=90, photo_dir=str(tmp_path / "p"), floor_file=str(tmp_path / "f.json"))
+    with TestClient(create_app(s)) as c:
+        assert c.get("/api/private-art").json() == {"art": {"bluey": ["ears.png"]}}
+        assert c.get("/private-art/bluey/ears.png").content == b"\x89PNG"

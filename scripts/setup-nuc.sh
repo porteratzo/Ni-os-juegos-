@@ -237,8 +237,8 @@ step "Game: this repo ($REPO) in $PREFIX/venv-game"
 [ -x "$PREFIX/venv-game/bin/python" ] || as_user python3 -m venv "$PREFIX/venv-game"
 as_user "$PREFIX/venv-game/bin/pip" install -q --upgrade pip
 as_user "$PREFIX/venv-game/bin/pip" install -q -e "$REPO/backend[redis,pose-openvino]"
-if [ ! -f "$REPO/models/yolo11n-pose.onnx" ]; then
-    info "NOTE: no pose model yet (models/yolo11n-pose.onnx), so the game shows video only."
+if [ ! -f "$REPO/models/yolo26n-pose.onnx" ]; then
+    info "NOTE: no pose model yet (models/yolo26n-pose.onnx), so the game shows video only."
     info "      Copy it from another machine, or build it once as $KIOSK_USER (no sudo, about 2 minutes):"
     info "      scripts/build-pose-model.sh && sudo systemctl restart kidsar"
 fi

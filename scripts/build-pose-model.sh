@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build models/yolo11n-pose.onnx once, in a throwaway venv, without touching the game's venv.
+# Build models/yolo26n-pose.onnx once, in a throwaway venv, without touching the game's venv.
 #
 #     scripts/build-pose-model.sh          # as your normal user, no sudo; about 2 minutes
 #
@@ -10,7 +10,7 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="${KIDSAR_EXPORT_VENV:-/tmp/kidsar-export-venv}"
-OUT="$REPO/models/yolo11n-pose.onnx"
+OUT="$REPO/models/yolo26n-pose.onnx"
 
 if [ -f "$OUT" ]; then echo "$OUT already exists; delete it first to rebuild."; exit 0; fi
 [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"

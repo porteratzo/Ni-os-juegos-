@@ -1,5 +1,5 @@
-// Keys for the party show: a PROPOSAL for open decision Q6 (docs/ARCHITECTURE.md §13). Off by
-// default; turn it on with ?keys=q6 in the TV URL (or localStorage "kidsar.keys" = "q6").
+// Keys for the party show, as approved by omar (Q6 -> D19, docs/ARCHITECTURE.md §4). On by default;
+// ?keys=off in the TV URL (or localStorage "kidsar.keys" = "off") turns them off.
 //
 // To change a key, edit KEYMAP below; nothing else needs to change. Letters match in either case.
 // Costume keys (costumes.js: 1-9, 0, arrows, Space, PageUp/PageDown, R) still work; the show keys
@@ -10,7 +10,8 @@ export const KEYMAP = {
   pick: ["c"],                  // C(ostume): floor costume pick, 5 s countdown
   nextPage: [" ", "PageDown"],  // during the pick: flip the floor page (Bluey <-> Marvel)
   birthday: ["b"],              // B(irthday): countdown, animation, photo, QR
-  photo: ["p"],                 // P(hoto) any time: only if Q5 = B is approved (not wired yet)
+  photo: ["p"],                 // P(hoto) any time: 3-2-1, photo, QR (D23)
+  games: ["j"],                 // J(uego): next game, balloons -> poses -> stars (D24)
   calibrate: ["f"],             // F(loor): calibrate with the 4 floor tags (D14)
   cancel: ["Escape"],           // back to the live picture
   help: ["h", "?"],             // show this list on the TV for a few seconds
@@ -24,7 +25,8 @@ export const WHEN = {
   birthday: ["live", "result"],
   photo: ["live"],
   calibrate: ["live"],
-  cancel: ["pick", "birthday", "result"],
+  games: ["live", "result", "game"],
+  cancel: ["pick", "birthday", "photo", "result", "game"],
   help: ["live", "result", "pick"],
 };
 
@@ -33,7 +35,8 @@ export const LABELS = {
   pick: "Elegir disfraz en el suelo",
   nextPage: "Cambiar página (durante la elección)",
   birthday: "¡Cumpleaños! (cuenta atrás + foto)",
-  photo: "Foto",
+  photo: "Foto (cuenta atrás 3-2-1)",
+  games: "Juegos (siguiente juego)",
   calibrate: "Calibrar el suelo",
   cancel: "Volver",
   help: "Ayuda",
@@ -93,8 +96,14 @@ export function createShowKeys({ actions, mode, keymap = KEYMAP, when = WHEN }) 
   };
 }
 
-/** Is the proposed keymap switched on? (URL ?keys=q6, else localStorage "kidsar.keys"). */
+/** Are the show keys on? Yes unless the URL says ?keys=off (or localStorage "kidsar.keys" = "off"). */
 export function keysEnabled(params, storage) {
   const v = params.get("keys") ?? (storage && storage.getItem("kidsar.keys"));
-  return v === "q6";
+  return v !== "off";
+}
+
+/** The game that J starts: the one after the current (or last played) game, in GAMES order. */
+export function nextGame(list, current) {
+  const i = list.indexOf(current);
+  return list[(i + 1) % list.length];
 }

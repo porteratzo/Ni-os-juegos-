@@ -36,3 +36,13 @@ Shoulders are at 25% and 75% of the image width when `width` is 2.0.
 
 Placeholder art comes from `python scripts/make_placeholder_art.py`. Replace any PNG with your own art
 of the same layout; no code changes needed.
+
+## Character art that must not be published (D12, D21)
+
+The 12 party slots (`bluey` … `pantera`) ship with simple original art: costume pieces in a party
+palette, not the characters themselves, because this repo is public. To use your own images at the
+party, put PNGs with the **same file names** in `assets/private/<slot>/` on the NUC (for example
+`assets/private/bluey/ears.png`, `nose.png`, `thumb.png`). That folder is git-ignored. Each file you
+put there replaces the committed one; files you leave out keep the committed art. Restart nothing:
+reload the TV page. If a replacement has a different shape, adjust `width` / `offset_y` in the slot's
+`manifest.json` (regenerating with `scripts/make_character_slots.py` rewrites those manifests).

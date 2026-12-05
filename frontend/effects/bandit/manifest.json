@@ -1,0 +1,20 @@
+{
+  "name": "Bandit",
+  "thumbnail": "thumb.png",
+  "attachments": [
+    {
+      "image": "ears.png",
+      "anchor": "head",
+      "width": 2.0,
+      "offset_y": -0.3,
+      "rotate_with": "eyes"
+    },
+    {
+      "image": "nose.png",
+      "anchor": "face",
+      "width": 1.2,
+      "offset_y": 0.5,
+      "rotate_with": "eyes"
+    }
+  ]
+}

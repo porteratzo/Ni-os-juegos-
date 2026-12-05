@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KEYMAP, WHEN, costumeClashes, createShowKeys, helpLines, keyIndex, keysEnabled } from "../display/keymap.js";
+import { KEYMAP, WHEN, costumeClashes, createShowKeys, helpLines, keyIndex, keysEnabled, nextGame } from "../display/keymap.js";
 
 test("every key has one action, and every action says when it applies", () => {
   const idx = keyIndex();
@@ -17,7 +17,7 @@ test("proposed keys only clash with costume keys during the floor pick", () => {
 function harness(mode = "live") {
   const ran = [];
   const state = { mode };
-  const actions = Object.fromEntries(["pick", "nextPage", "birthday", "calibrate", "cancel", "help"].map((a) => [a, () => ran.push(a)]));
+  const actions = Object.fromEntries(["pick", "nextPage", "birthday", "photo", "games", "calibrate", "cancel", "help"].map((a) => [a, () => ran.push(a)]));
   const keys = createShowKeys({ actions, mode: () => state.mode });
   return { keys, ran, state };
 }
@@ -45,8 +45,22 @@ test("no restart mid-show; Esc cancels; costume keys and unwired actions fall th
   assert.equal(keys.handleKey("c"), null);
   assert.equal(keys.handleKey("Escape"), "cancel");
   assert.equal(keys.handleKey("1"), null);
-  assert.equal(harness("live").keys.handleKey("p"), null); // photo not wired (Q5 open)
+  assert.equal(keys.handleKey("p"), null); // no photo key mid-birthday
   assert.deepEqual(ran, ["cancel"]);
+});
+
+test("P takes a photo from live; J cycles games and Esc stops one (D23, D24)", () => {
+  const { keys, ran, state } = harness("live");
+  assert.equal(keys.handleKey("P"), "photo");
+  assert.equal(keys.handleKey("j"), "games");
+  state.mode = "game";
+  assert.equal(keys.handleKey("j"), "games");
+  assert.equal(keys.handleKey("c"), null); // no costume pick mid-game
+  assert.equal(keys.handleKey("Escape"), "cancel");
+  assert.deepEqual(ran, ["photo", "games", "games", "cancel"]);
+  assert.equal(nextGame(["balloons", "poses", "stars"], null), "balloons");
+  assert.equal(nextGame(["balloons", "poses", "stars"], "stars"), "balloons");
+  assert.equal(nextGame(["balloons", "poses", "stars"], "balloons"), "poses");
 });
 
 test("help lists only wired actions, with readable key names", () => {
@@ -54,10 +68,10 @@ test("help lists only wired actions, with readable key names", () => {
   assert.deepEqual(lines, ["C  Elegir disfraz en el suelo", "Espacio / PageDown  Cambiar página (durante la elección)", "Esc  Volver"]);
 });
 
-test("switched on only by ?keys=q6 or localStorage", () => {
+test("on by default; ?keys=off or localStorage turns them off", () => {
   const store = (v) => ({ getItem: () => v });
-  assert.equal(keysEnabled(new URLSearchParams(""), store(null)), false);
-  assert.equal(keysEnabled(new URLSearchParams("keys=q6"), store(null)), true);
-  assert.equal(keysEnabled(new URLSearchParams(""), store("q6")), true);
-  assert.equal(keysEnabled(new URLSearchParams("keys=off"), store("q6")), false);
+  assert.equal(keysEnabled(new URLSearchParams(""), store(null)), true); // on by default (D19)
+  assert.equal(keysEnabled(new URLSearchParams("keys=off"), store(null)), false);
+  assert.equal(keysEnabled(new URLSearchParams(""), store("off")), false);
+  assert.equal(keysEnabled(new URLSearchParams("keys=on"), store("off")), true);
 });
