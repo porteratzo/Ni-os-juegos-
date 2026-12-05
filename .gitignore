@@ -4,3 +4,5 @@ __pycache__/
 models/
 *.mp4
 recordings/
+# Character art that must not be published (D12): replaces frontend/effects/<name>/<file> on the NUC
+assets/private/

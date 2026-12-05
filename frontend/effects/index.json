@@ -1,3 +1,21 @@
 {
-  "effects": ["mario-cap", "superheroe", "mago", "realeza", "gatito"]
+  "effects": [
+    "bluey",
+    "bingo",
+    "bandit",
+    "chilli",
+    "muffin",
+    "socks",
+    "spiderman",
+    "ironman",
+    "capitan",
+    "hulk",
+    "thor",
+    "pantera",
+    "mario-cap",
+    "superheroe",
+    "mago",
+    "realeza",
+    "gatito"
+  ]
 }
