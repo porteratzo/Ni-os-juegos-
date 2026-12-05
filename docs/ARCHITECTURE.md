@@ -141,6 +141,7 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D10 | **Party photos: composited in the browser, saved on the NUC, uploaded to a shared cloud folder, QR code links to the photo.** The display canvas already holds video + costumes + animation, so the photo is exactly what the kids saw. The NUC keeps a local copy first; the upload runs in the background and the QR appears once a link exists. Proposed: a Google Drive folder owned by omar, one unlisted "anyone with the link" file per photo. If the upload fails (no internet), the QR points to the NUC's own page on the home Wi-Fi instead. | Parents scan and download with no app and no account. A local copy means no photo is lost to a flaky connection. | Local-only gallery: private, but parents must join the home Wi-Fi. Email/WhatsApp: needs each parent's contact. |
 | D11 | **Costume pick on the floor.** A key starts a countdown; character icons are drawn as an underlay on the floor area of the TV image (the mirrored camera view), in a grid of 6 tiles (one page = Bluey, another = Marvel; a key flips pages). When the countdown ends, each kid gets the costume of the tile under their feet (midpoint of the ankle keypoints; hips as fallback if ankles are hidden). | Uses the pose we already have, no extra hardware, and kids love stepping on things. 6 tiles fit a 720p floor; 12 would be too small to stand on. | 12 tiles at once (too small). Pointing with a hand (harder for little kids). |
 | D12 | **Character art outside the repo.** Effects load art from `frontend/effects/<name>/` (placeholders, committed) or, if present, from a git-ignored `assets/private/<name>/` folder with the same file names. | Bluey and Marvel art belongs to their owners; a private party is fine, a public AGPL repo is not the place for it. | Committing the art: easy, but publishes it. |
+| D13 | **Threads push to their own branch and open PRs without asking; merging, pushing to `main` and deleting data need omar's explicit go-ahead.** Approved by omar on 2026-12-04 (Q7, option B). | Keeps work moving while omar is away; a PR cannot change `main` until he merges it. | Pausing before every push or PR (safest, but stalls work while he is away). |
 
 ## 5. Components
 
@@ -327,18 +328,99 @@ Updated 2026-12-03 (omar): party features come first, phone remote last.
 
 M4 to M7 are what the party needs. M5 and M6 can be built in parallel (both need only the countdown); M7 needs M6.
 
-## 13. Open questions (remaining)
+## 13. Decisions needed from you
 
-Party features (2026-12-03):
+How to answer: reply by number (e.g. "Q1 recommended, Q4 B"). A recommendation is not an approval;
+rows stay `⬜` until you answer. Rules: `CLAUDE.md`, "Decision gate". Camera/NUC to-dos that used
+to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2).
 
-1. **Which 12 characters?** Proposal: Bluey: Bluey, Bingo, Bandit, Chilli, Muffin, Socks. Marvel: Spider-Man, Iron Man, Captain America, Hulk, Thor, Black Panther. Each as a mask/head piece plus a body piece (cape, shield, ears + tail).
-2. **Where do photos go?** Proposal: a Google Drive folder owned by omar (needs a one-time sign-in on the NUC). Alternatives: Google Photos shared album, Dropbox, or local-only on the home Wi-Fi.
-3. **Character art:** who provides it (download/fan art you pick, or drawn)? It stays out of the repo either way (D12).
-4. **Party date**, so the order and scope of M4 to M7 can be sized.
-5. **Photo moment:** one photo at the end of the birthday animation, or also a separate "take photo" key anytime?
-6. Keys: proposal `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page, `Esc` = back to live.
+| ID | Decision | Recommended | Status |
+|----|----------|-------------|--------|
+| Q1 | Which 12 characters (6 Bluey + 6 Marvel)? | A: the list below | ⬜ awaiting your decision |
+| Q2 | Where do party photos go? | A: Google Drive folder owned by omar | ⬜ awaiting your decision |
+| Q3 | Who provides the character art? | Open, depends on your time | ⬜ awaiting your decision |
+| Q4 | Party date (sizes the order and scope of M4 to M7) | n/a, a fact only you have | ⬜ awaiting your decision |
+| Q5 | Photo moment: end of birthday animation only, or also a "take photo" key? | B: both | ⬜ awaiting your decision |
+| Q6 | Keyboard keys for the party features | A: the proposal below | ⬜ awaiting your decision |
+| Q7 | Do threads stop before pushing or opening a PR? | B: stop only for merge, `main`, deletes | ✅ approved — B (D13) |
 
-Camera and NUC:
+### Q1. Which 12 characters?
 
-7. PoE switch/NIC setup for the RVC2 camera (the model is confirmed as RVC2 PoE). This sizes M9 on-device pose and depth.
-8. Run the M1a benchmark on the NUC with the real camera.
+- **Background:** M4 (costume pack) needs 6 Bluey + 6 Marvel costumes (decided 2026-12-03), two
+  pages of 6 for the floor picker (D11). Which characters is still open.
+- **Options:**
+  - **A. Bluey:** Bluey, Bingo, Bandit, Chilli, Muffin, Socks. **Marvel:** Spider-Man, Iron Man,
+    Captain America, Hulk, Thor, Black Panther. Each as a mask/head piece plus a body piece (cape,
+    shield, ears + tail). Pros: the best-known characters, distinct silhouettes. Cons: may not match
+    the kids' actual favourites.
+  - **B. Your own list.** Pros: matches what Antonio and Alex like. Cons: needs your input first.
+- **Recommendation:** A as the default, B if the kids have favourites not on it.
+- **Status:** ⬜ awaiting your decision
+
+### Q2. Where do party photos go?
+
+- **Background:** M7 saves a photo at the end of the birthday animation and shows a QR code so
+  parents download theirs (D10). The upload target is not chosen.
+- **Options:**
+  - **A. Google Drive folder owned by omar**, one unlisted "anyone with the link" file per photo.
+    Pros: no app or account for parents. Cons: one-time Google sign-in on the NUC; needs internet.
+  - **B. Google Photos shared album.** Pros: nice viewing. Cons: the API is more restrictive for
+    per-photo links.
+  - **C. Dropbox.** Pros: simple share links. Cons: another account to set up.
+  - **D. Local only, on the home Wi-Fi.** Pros: most private, no setup. Cons: parents must join the
+    Wi-Fi to download.
+- **Recommendation:** A, with D as the automatic fallback when the upload fails (already in D10).
+- **Status:** ⬜ awaiting your decision
+
+### Q3. Character art: who provides it?
+
+- **Background:** The Bluey and Marvel art stays out of the repo either way (D12, loaded from
+  `assets/private/`). Someone has to supply the images.
+- **Options:**
+  - **A. You pick downloads/fan art** and drop them in `assets/private/<name>/`. Pros: best
+    likeness. Cons: your time to collect 12 sets.
+  - **B. Drawn/generated simple art.** Pros: no collection work. Cons: weaker likeness.
+- **Recommendation:** close call; A if you have the time, otherwise B.
+- **Status:** ⬜ awaiting your decision
+
+### Q4. Party date
+
+- **Background:** Sizes the order and scope of M4 to M7 (the party-critical milestones).
+- **Options:** none, this is a fact only you have.
+- **Recommendation:** n/a.
+- **Status:** ⬜ awaiting your decision
+
+### Q5. Photo moment
+
+- **Background:** M7 takes one photo at the end of the birthday animation (M6).
+- **Options:**
+  - **A. Only at the end of the birthday animation.** Pros: simplest, one QR moment. Cons: one
+    photo for the whole party.
+  - **B. Also a "take photo" key anytime.** Pros: photos of every costume round. Cons: small extra
+    work (same snapshot + QR path, new key).
+- **Recommendation:** B, the extra cost is small because it reuses the M7 path.
+- **Status:** ⬜ awaiting your decision
+
+### Q6. Keys for the party features
+
+- **Background:** v1 control is the keyboard (phone remote is last, M10). Keys `1`-`5`, arrows,
+  `R` and `0` are already used for costumes (README).
+- **Options:**
+  - **A. Proposal:** `C` = costume pick, `B` = birthday, `P` = photo, `Space` = flip costume page,
+    `Esc` = back to live. Pros: mnemonic. Cons: `Space` today means "next costume" and a presenter
+    clicker sends it, so its meaning would change during the picker.
+  - **B. Your own mapping.**
+- **Recommendation:** A.
+- **Status:** ⬜ awaiting your decision
+
+### Q7. Stop before pushing or opening a PR?
+
+- **Background:** `CLAUDE.md` said to stop the whole run for "push, PR", while project threads
+  routinely push to their own branch and open a PR for review.
+- **Options:**
+  - **A. Keep it as written:** every thread pauses before it pushes or opens a PR. Pros: safest.
+    Cons: work stalls while you are away.
+  - **B. Stop only for merging, pushing to `main`, or deleting data.** Pros: threads keep opening
+    PRs; you still approve every merge. Cons: more PRs to review.
+- **Recommendation:** B, a PR cannot change `main` until you merge it.
+- **Status:** ✅ approved — B (2026-12-04, recorded as D13)
