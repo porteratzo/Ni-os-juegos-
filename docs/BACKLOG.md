@@ -27,4 +27,6 @@ to **Done** with the PR or date.
 
 ## Done
 
-(none yet)
+- **B9** (PR #18, 2026-12-06) A kid facing away got the front of the head piece. Now a `back_image`
+  is drawn when the face points drop out, and the face anchor sits on the head centre. Same PR:
+  costumes at the frame edge no longer flicker (presence filter with appear delay, grace and fade).

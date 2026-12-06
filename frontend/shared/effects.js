@@ -36,11 +36,13 @@ export async function loadEffect(name) {
   if (errs.length) throw new Error(`effect ${name}: ${errs.join("; ")}`);
   const images = {};
   for (const a of manifest.attachments || []) {
-    if (images[a.image]) continue;
-    const img = new Image();
-    img.src = artUrl(name, a.image, priv);
-    await img.decode();
-    images[a.image] = img;
+    for (const file of [a.image, a.back_image]) {
+      if (!file || images[file]) continue;
+      const img = new Image();
+      img.src = artUrl(name, file, priv);
+      await img.decode();
+      images[file] = img;
+    }
   }
   let thumbnail = null;
   if (manifest.thumbnail) {
@@ -63,9 +65,11 @@ export async function loadEffect(name) {
           for (const side of limbSides(a)) {
             const pos = placeAttachment(p, a, W, H, side);
             if (!pos) continue; // missing keypoint: degrade gracefully
-            const img = images[a.image];
+            // Facing away (decided with hysteresis in presence.js): the back-of-head art, if any.
+            const img = images[p.away && a.back_image ? a.back_image : a.image];
             const h = pos.height ?? pos.width * (img.height / img.width);
             ctx.save();
+            ctx.globalAlpha = p.alpha ?? 1; // fades from presence.js
             ctx.translate(pos.x, pos.y);
             ctx.rotate(pos.angle);
             if (pos.flip) ctx.scale(-1, 1);

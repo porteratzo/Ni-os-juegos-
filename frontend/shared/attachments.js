@@ -124,8 +124,7 @@ function anchorFrame(kp, anchor, W, H) {
     return point ? { point, unit: headSize(kp, W, H), yScale: 2 } : null;
   }
   if (anchor === "face") {
-    const l = kp[K.LEFT_EYE], r = kp[K.RIGHT_EYE];
-    const point = ok(l) && ok(r) ? mid(l, r) : ok(kp[K.NOSE]) ? kp[K.NOSE] : null;
+    const point = headCenter(kp);
     return point ? { point, unit: headSize(kp, W, H), yScale: 1 } : null;
   }
   if (anchor === "shoulders") {
@@ -136,6 +135,23 @@ function anchorFrame(kp, anchor, W, H) {
     return { point: mid(l, r), unit: bodyScale(kp, W, H), yScale: 1 };
   }
   return null;
+}
+
+/** Middle of the head at eye level (y from the eyes, else the ears), x from whatever face points are seen. Face-on this is the eye
+ *  midpoint, as before. In profile the eye and nose are at the front of the head and the ear at the
+ *  back, so their average is the middle; from behind only the ears are seen. The old rule (eye
+ *  midpoint, else nose) put the hood beside a half-turned kid's head. With a single point seen, x is
+ *  pulled halfway to the middle of the shoulders. null if no face point is seen. */
+export function headCenter(kp) {
+  const xs = [K.NOSE, K.LEFT_EYE, K.RIGHT_EYE, K.LEFT_EAR, K.RIGHT_EAR].filter((i) => ok(kp[i]));
+  if (!xs.length) return null;
+  const eyes = xs.filter((i) => i === K.LEFT_EYE || i === K.RIGHT_EYE);
+  const level = eyes.length ? eyes : xs.filter((i) => i !== K.NOSE); // eye level; ears when no eye is seen
+  let x = xs.reduce((a, i) => a + kp[i].x, 0) / xs.length;
+  const y = level.length ? level.reduce((a, i) => a + kp[i].y, 0) / level.length : kp[K.NOSE].y;
+  if (xs.length === 1 && ok(kp[K.LEFT_SHOULDER]) && ok(kp[K.RIGHT_SHOULDER]))
+    x = (x + (kp[K.LEFT_SHOULDER].x + kp[K.RIGHT_SHOULDER].x) / 2) / 2;
+  return { x, y };
 }
 
 /** Shoulder-midpoint to hip-midpoint distance in pixels, or 0 when the hips are not visible. */
@@ -212,6 +228,7 @@ export function validateManifest(m) {
     if (a.rotate_with && !rotations.includes(a.rotate_with)) errs.push(`attachment ${i}: bad rotate_with`);
     if (a.side !== undefined && !(limb && ["both", "left", "right"].includes(a.side)))
       errs.push(`attachment ${i}: bad side`);
+    if (a.back_image !== undefined && typeof a.back_image !== "string") errs.push(`attachment ${i}: bad back_image`);
     if (a.pivot_y !== undefined && !(typeof a.pivot_y === "number" && a.pivot_y >= 0 && a.pivot_y <= 1))
       errs.push(`attachment ${i}: pivot_y must be 0..1`);
   }

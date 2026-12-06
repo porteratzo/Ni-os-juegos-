@@ -20,7 +20,7 @@ Attachments draw in order, so put the cape first.
 | anchor | point | size unit | image placement (default `align`) |
 | --- | --- | --- | --- |
 | `head` | nose (else an eye) | head width | bottom edge on the point (`bottom`) |
-| `face` | between the eyes | head width | centered on the point (`center`) |
+| `face` | head centre (mean of nose, eyes, ears) | head width | centered on the point (`center`) |
 | `shoulders` | between the shoulders | shoulder width | top edge on the point (`top`) |
 | `hand` | wrist (each side) | head width | bottom edge on the wrist (`bottom`); turns with the forearm |
 | `foot` | ankle (each side) | head width | top edge on the ankle (`top`); turns with the shin |
@@ -43,6 +43,15 @@ holds when a kid turns sideways). The ear and eye points are too close together 
 size from without pulsing. Only when no shoulders are visible does it fall back to ear-to-ear (else 2x eye-to-eye).
 Tilts that follow the eyes or shoulders fade out as those two points close up (a turned head or body), so a
 side-on kid's pieces don't flip between two angles.
+
+**Back of the head:** add `"back_image": "head_back.png"` to the `face` (or `head`) piece. When a kid
+faces away (nose and eyes drop below 0.2 confidence while an ear is still seen) that image is drawn
+instead; it switches back once the face is clearly seen again (above 0.4), so it doesn't flicker.
+
+**Who gets a costume** (`frontend/shared/presence.js`): a kid needs both shoulders and at least 6
+keypoints for 3 frames in a row (about 0.1 s) before the costume appears, then it fades in. When a kid
+leaves or drops out of tracking, the last pose is held for 0.25 s and then fades out over 0.25 s. This
+stops the flicker at the frame edge from half-seen people. Games still use every detected person.
 
 If a needed keypoint is missing for a kid, that attachment is skipped for that kid, never an error.
 

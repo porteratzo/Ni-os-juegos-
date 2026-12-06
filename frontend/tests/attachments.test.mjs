@@ -243,3 +243,19 @@ test("no shoulders in view (face close to the camera): head size falls back to t
   const p = person(); p.keypoints[K.LEFT_SHOULDER].c = 0;
   assert.ok(Math.abs(placeAttachment(p, { anchor: "face", width: 1 }, W, H).width - 0.06 * W) < 1e-6);
 });
+
+test("hood sits on the head centre, also for a half-turned or turned-away kid", async () => {
+  const { headCenter } = await import("../shared/attachments.js");
+  const face = body(); // eyes 0.485/0.515 at y 0.19, ears 0.47/0.53 at y 0.2
+  const c = headCenter(face.keypoints);
+  assert.ok(Math.abs(c.x - 0.5) < 1e-9, "face-on: centred");
+  // Profile: eye and nose at the front (x 0.53), ear at the back (x 0.47): centre is between them.
+  const side = body(); const k = side.keypoints;
+  k[K.RIGHT_EYE].c = 0; k[K.RIGHT_EAR].c = 0;
+  k[K.NOSE] = { x: 0.54, y: 0.21, c: 0.9 }; k[K.LEFT_EYE] = { x: 0.53, y: 0.19, c: 0.9 }; k[K.LEFT_EAR] = { x: 0.47, y: 0.2, c: 0.9 };
+  assert.ok(headCenter(k).x < 0.52, `profile centre ${headCenter(k).x} should be behind the nose`);
+  // Back of the head: only the ears.
+  const back = body(); for (const i of [K.NOSE, K.LEFT_EYE, K.RIGHT_EYE]) back.keypoints[i].c = 0;
+  assert.ok(Math.abs(headCenter(back.keypoints).x - 0.5) < 1e-9);
+  assert.ok(placeAttachment(back, { anchor: "face", width: 2.8 }, W, H), "still drawn from behind");
+});
