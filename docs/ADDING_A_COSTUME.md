@@ -19,7 +19,7 @@ Attachments draw in order, so put the cape first.
 
 | anchor | point | size unit | image placement (default `align`) |
 | --- | --- | --- | --- |
-| `head` | nose (else an eye) | head width (ear to ear) | bottom edge on the point (`bottom`) |
+| `head` | nose (else an eye) | head width | bottom edge on the point (`bottom`) |
 | `face` | between the eyes | head width | centered on the point (`center`) |
 | `shoulders` | between the shoulders | shoulder width | top edge on the point (`top`) |
 | `hand` | wrist (each side) | head width | bottom edge on the wrist (`bottom`); turns with the forearm |
@@ -37,6 +37,12 @@ art for the limb on the **screen-left** of the body: fingers up (wrist near the 
 the thumb on the image's right; ankle near the top for a foot. The other side is mirrored automatically,
 also when the TV view is mirrored. They turn with the forearm or shin (`rotate_with: "none"` stops that;
 `rotate_scale: 0.4` turns boots less than the shin). Offsets turn with the limb.
+
+**Head width** is half the body scale (shoulder width, or half the torso length if that is bigger, so it
+holds when a kid turns sideways). The ear and eye points are too close together and too often missing to
+size from without pulsing. Only when no shoulders are visible does it fall back to ear-to-ear (else 2x eye-to-eye).
+Tilts that follow the eyes or shoulders fade out as those two points close up (a turned head or body), so a
+side-on kid's pieces don't flip between two angles.
 
 If a needed keypoint is missing for a kid, that attachment is skipped for that kid, never an error.
 

@@ -15,9 +15,9 @@ function person({ mirror = false } = {}) {
   return { keypoints: kp };
 }
 
-test("places cap above the head, sized from ear distance", () => {
+test("places cap above the head, sized from the body (head = half the shoulder width)", () => {
   const r = placeAttachment(person(), att, W, H);
-  assert.ok(Math.abs(r.width - 2.4 * 0.06 * W) < 1);
+  assert.ok(Math.abs(r.width - 2.4 * 0.1 * W) < 1);
   assert.ok(r.y < 0.2 * H);
   assert.ok(Math.abs(r.angle) < 1e-6);
 });
@@ -54,7 +54,7 @@ test("old manifests keep their exact placement (width_per_head alias, bottom ali
   const r = placeAttachment(person(), att, W, H);
   assert.equal(r.align, "bottom");
   assert.equal(r.height, null);
-  assert.ok(Math.abs(r.y - (0.2 * H - 0.35 * 0.06 * W * 2)) < 1e-6);
+  assert.ok(Math.abs(r.y - (0.2 * H - 0.35 * 0.1 * W * 2)) < 1e-6);
 });
 
 test("face anchor centers between the eyes and rotates with them", () => {
@@ -128,7 +128,7 @@ test("hand sits on the wrist, sized by head, fingers along the forearm", () => {
   const p = fullBody();
   const up = placeAttachment(p, hand, W, H, "left");
   assert.ok(Math.abs(up.x - 0.4 * W) < 1e-6 && Math.abs(up.y - 0.2 * H) < 1e-6);
-  assert.ok(Math.abs(up.width - 0.8 * 0.06 * W) < 1e-6);
+  assert.ok(Math.abs(up.width - 0.8 * 0.1 * W) < 1e-6);
   assert.ok(Math.abs(up.angle) < 1e-6, "raised arm: glove upright");
   const down = placeAttachment(p, hand, W, H, "right");
   assert.ok(Math.abs(Math.abs(down.angle) - Math.PI) < 1e-6, "hanging arm: glove upside down");
@@ -199,4 +199,47 @@ test("head turned sideways: costume does not shrink with the ear distance", () =
   p.keypoints[K.RIGHT_EAR] = { x: 0.5, y: 0.2, c: 0.9 };
   const r = placeAttachment(p, { anchor: "face", width: 3 }, W, H);
   assert.ok(r.width >= 3 * 0.3 * 0.2 * W - 1e-6, `width ${r.width}`);
+});
+
+test("sideways kid: tiny shoulder jitter does not flip the torso between two tilts", () => {
+  // Shoulders almost on top of each other; one frame the left one is 2 px left, the next 2 px right.
+  const att = { anchor: "shoulders", width: 1.6, height_per_torso: 1.25, rotate_with: "shoulders" };
+  const frame = (dx) => {
+    const p = body();
+    p.keypoints[K.LEFT_SHOULDER] = { x: 0.5 + dx / W, y: 0.38, c: 0.9 };
+    p.keypoints[K.RIGHT_SHOULDER] = { x: 0.5, y: 0.42, c: 0.9 };
+    return placeAttachment(p, att, W, H).angle;
+  };
+  const a = frame(-2), b = frame(2);
+  assert.ok(Math.abs(a - b) < 0.05, `tilt jumped ${a} -> ${b}`);
+  // Facing the camera, a real lean still tilts the piece.
+  const p = body(); p.keypoints[K.RIGHT_SHOULDER].y = 0.45;
+  assert.ok(placeAttachment(p, att, W, H).angle > 0.1);
+});
+
+test("head in profile: eye jitter does not flip the hood", () => {
+  const att = { anchor: "face", width: 2.8, rotate_with: "eyes" };
+  const frame = (dx) => {
+    const p = body();
+    p.keypoints[K.LEFT_EYE] = { x: 0.5 + dx / W, y: 0.185, c: 0.9 };
+    p.keypoints[K.RIGHT_EYE] = { x: 0.5, y: 0.195, c: 0.9 };
+    return placeAttachment(p, att, W, H).angle;
+  };
+  assert.ok(Math.abs(frame(-1) - frame(1)) < 0.05);
+});
+
+test("head pieces do not pulse when the ear and eye keypoints flicker", () => {
+  const a = body(), b = body();
+  b.keypoints[K.LEFT_EAR].c = 0; // ears lost this frame
+  b.keypoints[K.LEFT_EYE] = { x: 0.49, y: 0.19, c: 0.9 }; // and the eyes jittered closer
+  const att = { anchor: "face", width: 2.8 };
+  assert.equal(placeAttachment(a, att, W, H).width, placeAttachment(b, att, W, H).width);
+  const hand = { anchor: "hand", image: "g.png", width: 1.2 };
+  a.keypoints[K.LEFT_WRIST] = b.keypoints[K.LEFT_WRIST] = { x: 0.6, y: 0.5, c: 0.9 };
+  assert.equal(placeAttachment(a, hand, W, H, "left").width, placeAttachment(b, hand, W, H, "left").width);
+});
+
+test("no shoulders in view (face close to the camera): head size falls back to the ears", () => {
+  const p = person(); p.keypoints[K.LEFT_SHOULDER].c = 0;
+  assert.ok(Math.abs(placeAttachment(p, { anchor: "face", width: 1 }, W, H).width - 0.06 * W) < 1e-6);
 });

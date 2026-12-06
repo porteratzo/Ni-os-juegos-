@@ -27,7 +27,9 @@ export const ANCHORS = ["head", "face", "shoulders", "hand", "foot"];
 export const LIMB_ANCHORS = ["hand", "foot"];
 const MAX_SHOULDER_TILT = 0.5; // rad (~29 deg)
 const MIN_SHOULDER_PER_TORSO = 0.5;
-const MIN_HEAD_PER_SHOULDER = 0.3; // adults ~0.4 face-on, toddlers more
+const FACE_ON_EYES_PER_HEAD = 0.3; // eye gap / ear gap is ~0.45 face-on
+// Ear-to-ear / body scale measured face-on on the kids reference clip: median 0.50 (adults ~0.4).
+const HEAD_PER_BODY = 0.5;
 const DEFAULT_ALIGN = { head: "bottom", face: "center", shoulders: "top", hand: "bottom", foot: "top" };
 // [end joint, joint before it, joint before that, same-side shoulder] per limb anchor and side.
 const LIMBS = {
@@ -41,18 +43,26 @@ const ok = (p) => p && p.c >= MIN_CONF;
 const dist = (a, b, W, H) => Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-/** Head size in pixels: ear-to-ear, else eye-to-eye * 2, else shoulder width * 0.5. 0 if unknown. */
+/** Body scale in pixels: shoulder width, but at least half the torso length, so it holds steady when a
+ *  kid turns sideways. 0 if the shoulders are not visible. */
+export function bodyScale(kp, W, H) {
+  if (!ok(kp[K.LEFT_SHOULDER]) || !ok(kp[K.RIGHT_SHOULDER])) return 0;
+  return Math.max(dist(kp[K.LEFT_SHOULDER], kp[K.RIGHT_SHOULDER], W, H), MIN_SHOULDER_PER_TORSO * torsoLength(kp, W, H));
+}
+
+/** Head size in pixels (the unit for head, face, hand and foot pieces).
+ *  From the body scale when the shoulders are visible: the ear and eye keypoints are a few pixels
+ *  apart, so their distance jumped 10-50% from frame to frame (and the ears are often not seen at all),
+ *  which made hoods, gloves and boots pulse in size on the kids' reference clip. Without shoulders
+ *  (a face close to the camera) it falls back to ear-to-ear, else eye-to-eye * 2. 0 if unknown. */
 export function headSize(kp, W, H) {
+  const body = bodyScale(kp, W, H);
+  if (body > 1) return HEAD_PER_BODY * body;
   const eyes = [kp[K.LEFT_EYE], kp[K.RIGHT_EYE]].filter(ok);
   const ears = [kp[K.LEFT_EAR], kp[K.RIGHT_EAR]].filter(ok);
-  const shoulders = ok(kp[K.LEFT_SHOULDER]) && ok(kp[K.RIGHT_SHOULDER])
-    ? dist(kp[K.LEFT_SHOULDER], kp[K.RIGHT_SHOULDER], W, H) : 0;
-  // A turned head brings the ears (and eyes) together on screen; the head is not getting smaller,
-  // so never go below a fraction of the shoulder width (seen on the kids' reference clip).
-  const floor = MIN_HEAD_PER_SHOULDER * shoulders;
-  if (ears.length === 2) return Math.max(dist(ears[0], ears[1], W, H), floor);
-  if (eyes.length === 2) return Math.max(2 * dist(eyes[0], eyes[1], W, H), floor);
-  return 0.5 * shoulders;
+  if (ears.length === 2) return dist(ears[0], ears[1], W, H);
+  if (eyes.length === 2) return 2 * dist(eyes[0], eyes[1], W, H);
+  return 0;
 }
 
 /** Angle of the line between two keypoints, ordered left-to-right ON SCREEN so a mirrored view
@@ -94,8 +104,16 @@ function rotation(kp, att, W, H) {
   const l = kp[pair[0]], r = kp[pair[1]];
   if (!ok(l) || !ok(r)) return 0;
   const a = lineAngle(l, r, W, H);
-  // A kid turned sideways puts one shoulder above the other on screen; that is not a 60-degree lean.
-  return att.rotate_with === "shoulders" ? Math.max(-MAX_SHOULDER_TILT, Math.min(MAX_SHOULDER_TILT, a)) : a;
+  // Turned sideways, the two points nearly overlap on screen. Their line then flips between about
+  // +90 and -90 degrees from frame to frame (which point is "left" changes with tiny jitter), and the
+  // piece jumped between two tilts. So the tilt fades to zero as the points' horizontal gap closes:
+  // continuous through the flip, unchanged when the kid faces the camera.
+  const gap = Math.abs(l.x - r.x) * W;
+  const ref = att.rotate_with === "shoulders" ? MIN_SHOULDER_PER_TORSO * torsoLength(kp, W, H)
+                                              : FACE_ON_EYES_PER_HEAD * headSize(kp, W, H);
+  const fade = ref > 1 ? Math.min(1, gap / ref) ** 2 : 1;
+  const tilt = a * fade;
+  return att.rotate_with === "shoulders" ? Math.max(-MAX_SHOULDER_TILT, Math.min(MAX_SHOULDER_TILT, tilt)) : tilt;
 }
 
 /** Anchor point (normalized), unit size (px) and default y-offset scale for one anchor, or null. */
@@ -115,7 +133,7 @@ function anchorFrame(kp, anchor, W, H) {
     if (!ok(l) || !ok(r)) return null;
     // Turned sideways, the shoulders nearly overlap on screen; keep the body piece at least half a torso
     // wide instead of collapsing into a thin strip.
-    return { point: mid(l, r), unit: Math.max(dist(l, r, W, H), MIN_SHOULDER_PER_TORSO * torsoLength(kp, W, H)), yScale: 1 };
+    return { point: mid(l, r), unit: bodyScale(kp, W, H), yScale: 1 };
   }
   return null;
 }
