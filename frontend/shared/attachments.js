@@ -25,6 +25,8 @@ import { K, MIN_CONF } from "./keypoints.js";
 
 export const ANCHORS = ["head", "face", "shoulders", "hand", "foot"];
 export const LIMB_ANCHORS = ["hand", "foot"];
+const MAX_SHOULDER_TILT = 0.5; // rad (~29 deg)
+const MIN_SHOULDER_PER_TORSO = 0.5;
 const DEFAULT_ALIGN = { head: "bottom", face: "center", shoulders: "top", hand: "bottom", foot: "top" };
 // [end joint, joint before it, joint before that, same-side shoulder] per limb anchor and side.
 const LIMBS = {
@@ -86,7 +88,10 @@ function rotation(kp, att, W, H) {
              : att.rotate_with === "eyes" ? [K.LEFT_EYE, K.RIGHT_EYE] : null;
   if (!pair) return 0;
   const l = kp[pair[0]], r = kp[pair[1]];
-  return ok(l) && ok(r) ? lineAngle(l, r, W, H) : 0;
+  if (!ok(l) || !ok(r)) return 0;
+  const a = lineAngle(l, r, W, H);
+  // A kid turned sideways puts one shoulder above the other on screen; that is not a 60-degree lean.
+  return att.rotate_with === "shoulders" ? Math.max(-MAX_SHOULDER_TILT, Math.min(MAX_SHOULDER_TILT, a)) : a;
 }
 
 /** Anchor point (normalized), unit size (px) and default y-offset scale for one anchor, or null. */
@@ -104,7 +109,9 @@ function anchorFrame(kp, anchor, W, H) {
   if (anchor === "shoulders") {
     const l = kp[K.LEFT_SHOULDER], r = kp[K.RIGHT_SHOULDER];
     if (!ok(l) || !ok(r)) return null;
-    return { point: mid(l, r), unit: dist(l, r, W, H), yScale: 1 };
+    // Turned sideways, the shoulders nearly overlap on screen; keep the body piece at least half a torso
+    // wide instead of collapsing into a thin strip.
+    return { point: mid(l, r), unit: Math.max(dist(l, r, W, H), MIN_SHOULDER_PER_TORSO * torsoLength(kp, W, H)), yScale: 1 };
   }
   return null;
 }

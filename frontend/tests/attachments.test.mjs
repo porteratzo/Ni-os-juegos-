@@ -183,3 +183,12 @@ test("manifest validation for hand / foot fields", () => {
   assert.equal(validateManifest({ name: "x", attachments: [{ image: "g.png", anchor: "head", side: "left" }] }).length, 1);
   assert.equal(validateManifest({ name: "x", attachments: [{ image: "g.png", anchor: "foot", pivot_y: 2 }] }).length, 1);
 });
+
+test("kid turned sideways: torso piece keeps half a torso of width and does not tip over", () => {
+  const p = body(); // shoulders 0.4/0.6 at y 0.4, hips at y 0.6 -> torso 0.2 H
+  p.keypoints[K.LEFT_SHOULDER] = { x: 0.5, y: 0.38, c: 0.9 }; // shoulders nearly on top of each other
+  p.keypoints[K.RIGHT_SHOULDER] = { x: 0.505, y: 0.42, c: 0.9 };
+  const r = placeAttachment(p, { anchor: "shoulders", width: 1.6, height_per_torso: 1.25, rotate_with: "shoulders" }, W, H);
+  assert.ok(r.width >= 1.6 * 0.5 * 0.2 * H - 1e-6, `width ${r.width}`);
+  assert.ok(Math.abs(r.angle) <= 0.5 + 1e-9, `angle ${r.angle}`);
+});
