@@ -21,6 +21,7 @@ from .pipeline import Pipeline
 from .sharing import build_uploader, parse_modes
 from .tags.floor import CalibrationError, FloorCalibration, calibrate
 from .timing import PoseScheduler
+from .tracking.reid import ReId
 from .tracking.tracker import Tracker
 from .vision.fake_pose import FakePose, NoPose
 from .vision.models import DEFAULT_MODEL
@@ -67,7 +68,8 @@ def build_pipeline(s: Settings) -> Pipeline:
         raise RuntimeError(f"unknown pose {pose_name!r} (fake | yolo | none)")
     # Rate limiting only pays off for the real model; fake/no pose stays on every frame.
     scheduler = PoseScheduler(s.pose_fps, s.pose_glide) if pose_name == "yolo" else None
-    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler)
+    reid = ReId(ttl_s=s.reid_ttl_s) if tracker is not None and s.reid_ttl_s > 0 else None
+    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler, reid=reid)
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None,

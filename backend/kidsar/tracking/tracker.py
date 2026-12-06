@@ -76,6 +76,7 @@ class _Track:
     box_filter: OneEuro = field(default_factory=OneEuro)
     smooth_xy: Optional[np.ndarray] = None
     smooth_box: Optional[np.ndarray] = None
+    serial: int = 0  # never reused (IDs are), so re-ID can tell a new track from an old one
 
 
 class Tracker:
@@ -125,7 +126,7 @@ class Tracker:
             if di not in matched_dets:
                 self.created += 1
                 self.tracks.append(_Track(
-                    self._free_id(), box, kps, score,
+                    self._free_id(), box, kps, score, serial=self.created,
                     kp_filter=OneEuro(self.min_cutoff, self.beta), box_filter=OneEuro(self.min_cutoff, self.beta),
                 ))
 
@@ -144,6 +145,10 @@ class Tracker:
                               keypoints=kps))
         out.sort(key=lambda p: p.id)
         return out
+
+    def serials(self) -> dict[int, int]:
+        """Track ID -> serial for every live track (seen or coasting)."""
+        return {tr.id: tr.serial for tr in self.tracks}
 
     # --- internals
     def _match(self, dets: list[tuple[np.ndarray, np.ndarray, float]]) -> list[tuple[int, int]]:

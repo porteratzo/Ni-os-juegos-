@@ -23,6 +23,9 @@ class Settings:
     # renders: as smooth as every-frame pose at half the CPU, for ~67 ms extra delay. 0 = every frame.
     pose_fps: float = 15.0
     pose_glide: bool = True
+    # Re-ID (kidsar/tracking/reid.py): a kid who leaves and comes back within reid_ttl_s keeps their
+    # ID and costume, matched by clothing colours. 0 turns it off (tracker IDs only).
+    reid_ttl_s: float = 600.0
     host: str = "127.0.0.1"  # LAN bind is an explicit choice (privacy, D6)
     port: int = 8000
     fps: int = 30
@@ -59,6 +62,7 @@ class Settings:
             video_path=_env("VIDEO", d.video_path),
             pose_fps=float(_env("POSE_FPS", str(d.pose_fps))),
             pose_glide=_env("POSE_GLIDE", "1" if d.pose_glide else "0").lower() in ("1", "true", "yes"),
+            reid_ttl_s=float(_env("REID_TTL_S", str(d.reid_ttl_s))),
             host=_env("HOST", d.host),
             port=int(_env("PORT", str(d.port))),
             fps=int(_env("FPS", str(d.fps))),

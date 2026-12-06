@@ -13,6 +13,7 @@ from PIL import Image
 from .capture.base import Frame, FrameSource
 from .protocol import FrameHeader, encode_message
 from .timing import PoseScheduler
+from .tracking.reid import ReId
 from .tracking.tracker import Tracker
 from .vision.base import PoseEstimator
 
@@ -29,8 +30,9 @@ class Metrics:
 class Pipeline:
     def __init__(self, source: FrameSource, pose: PoseEstimator, jpeg_quality: int = 80,
                  stale_after_s: float = 1.0, tracker: Optional[Tracker] = None,
-                 scheduler: Optional[PoseScheduler] = None):
+                 scheduler: Optional[PoseScheduler] = None, reid: Optional[ReId] = None):
         self.source, self.pose, self.tracker = source, pose, tracker
+        self.reid = reid if tracker is not None else None  # needs the tracker's track serials
         # Default: model on every frame, published at once (the M0/M1a behaviour).
         self.scheduler = scheduler or PoseScheduler(pose_fps=0, interpolate=False)
         self.jpeg_quality = jpeg_quality
@@ -127,8 +129,7 @@ class Pipeline:
                 t0 = time.perf_counter()
                 people = self.pose.estimate(frame.image, now)
                 t_pose = time.perf_counter()
-                if self.tracker is not None:
-                    people = self.tracker.update(people, now)
+                people = self._track(people, frame.image, now)
                 timing = {"pose": (t_pose - t0) * 1000, "track": (time.perf_counter() - t_pose) * 1000}
                 with self._sched_lock:
                     self.scheduler.add((frame, timing), now, people)
@@ -157,13 +158,21 @@ class Pipeline:
             t0 = time.perf_counter()
             people = self.pose.estimate(frame.image, t)
             t_pose = time.perf_counter()
-            if self.tracker is not None:
-                people = self.tracker.update(people, t)
+            people = self._track(people, frame.image, t)
             self._last_pose_timing = {"pose": (t_pose - t0) * 1000, "track": (time.perf_counter() - t_pose) * 1000}
             entry.frame[1].update(self._last_pose_timing)
             with self._sched_lock:
                 self.scheduler.resolve(entry, people)
             self._pose_job = None
+
+    def _track(self, people, image, t):
+        """Tracker IDs, then lasting identities (re-ID) so a kid who comes back keeps their costume."""
+        if self.tracker is None:
+            return people
+        people = self.tracker.update(people, t)
+        if self.reid is not None:
+            people = self.reid.update(people, image, t, self.tracker.serials())
+        return people
 
     def _publish_due(self, now: float) -> None:
         with self._sched_lock:

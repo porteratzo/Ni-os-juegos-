@@ -345,6 +345,7 @@ Rules to keep this: capture at 720p, run the model on a smaller copy; always pro
 |------|------------|
 | Pose model misses small kids, kids close together, or partial bodies | Test with the real kids early; keep the `PoseEstimator` swappable; effects fall back gracefully when a keypoint is missing. |
 | Jitter makes costumes shake | One-Euro filter in the tracker, tunable per effect. |
+| A kid who leaves and comes back gets another kid's costume | Re-ID after the tracker (`kidsar/tracking/reid.py`): clothing-colour signature, gallery kept 10 min (`KIDSAR_REID_TTL_S`, 0 = off). Unsure matches get a new ID rather than someone else's. Fails for kids dressed alike; a small re-ID model (OSNet) is the next step, untested. |
 | Latency feels laggy on the TV | Measure each stage, TV Game Mode, always drop stale frames. |
 | Camera service tuned for inspection (3-5 fps, 4K) rather than games | Dedicated game config (720p/30), benchmark first (§7); keep `DirectOakCamera` as fallback. |
 | Redis stream backlog makes video lag | Reader jumps to newest message, `MAXLEN` ~10, alert via `age_at_publish` in `/metrics`. |
