@@ -15,9 +15,9 @@ test("no duplicate costumes; keys 1-9 reach the first nine, arrows and the floor
   assert.equal(new Set(index).size, index.length);
 });
 
-test("the 12 party slots come first: floor page 1 = Bluey family, page 2 = Marvel (D20)", () => {
-  assert.deepEqual(index.slice(0, 12), ["bluey", "bingo", "bandit", "chilli", "muffin", "socks",
-    "spiderman", "ironman", "capitan", "hulk", "thor", "pantera"]);
+test("the 12 party slots come first: floor page 1 = pups, page 2 = heroes (D20, D27)", () => {
+  assert.deepEqual(index.slice(0, 12), ["celeste", "coral", "nube", "canela", "lila", "pecas",
+    "saltarin", "robotin", "capitan-sol", "gigante-roca", "guerrero-trueno", "jaguar"]);
 });
 
 test("every effect folder is listed in index.json", () => {
@@ -37,12 +37,12 @@ for (const name of index) {
 
 test("private art replaces only the files that exist in assets/private (D12)", async () => {
   const { artUrl } = await import("../shared/effects.js");
-  assert.equal(artUrl("bluey", "ears.png", ["ears.png"]), "/private-art/bluey/ears.png");
-  assert.equal(artUrl("bluey", "nose.png", ["ears.png"]), "/static/effects/bluey/nose.png");
+  assert.equal(artUrl("celeste", "ears.png", ["ears.png"]), "/private-art/celeste/ears.png");
+  assert.equal(artUrl("celeste", "nose.png", ["ears.png"]), "/static/effects/celeste/nose.png");
 });
 
 test("a private manifest.json replaces the costume layout (so private art can add hands and feet)", async () => {
   const { manifestUrl } = await import("../shared/effects.js");
-  assert.equal(manifestUrl("bluey", ["manifest.json", "paw.png"]), "/private-art/bluey/manifest.json");
-  assert.equal(manifestUrl("bluey", ["ears.png"]), "/static/effects/bluey/manifest.json");
+  assert.equal(manifestUrl("celeste", ["manifest.json", "paw.png"]), "/private-art/celeste/manifest.json");
+  assert.equal(manifestUrl("celeste", ["ears.png"]), "/static/effects/celeste/manifest.json");
 });

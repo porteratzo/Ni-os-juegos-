@@ -1,6 +1,6 @@
 # Niños Juegos: AR party game architecture (v2, camera service integrated)
 
-A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects their bodies, and the TV shows the live video with AR costumes (6 Bluey and 6 Marvel characters) drawn on top. For Antonio and Alex's party it also runs the show: kids pick a costume by stepping onto it on the floor, a countdown leads to a birthday animation, and a party photo is shared with parents through a QR code.
+A NUC plugged into a TV and a camera. The camera sees the kids, the NUC detects their bodies, and the TV shows the live video with AR costumes (6 cartoon pups and 6 heroes) drawn on top. For Antonio and Alex's party it also runs the show: kids pick a costume by stepping onto it on the floor, a countdown leads to a birthday animation, and a party photo is shared with parents through a QR code.
 
 ## 1. Goals and non-goals
 
@@ -155,6 +155,7 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D24 | **Games at the party: balloons, poses, stars** (Q11, option A), after M4-M7. `J` starts the next game in that order, `Esc` stops it. Try each once with the kids before the party. Approved by omar on 2026-12-05. | omar's answer to Q11. | See Q11 in §13. |
 | D25 | **Magic props: two, after the party features** (Q8, option A): a round shield and a hammer (D15, M8). Approved by omar on 2026-12-05. | omar's answer to Q8. | See Q8 in §13. |
 | D26 | **Floor tags are picked up after calibrating** (Q9, option A); lay them again and press `F` if the camera moves. Approved by omar on 2026-12-05. | omar's answer to Q9. | See Q9 in §13. |
+| D27 | **Neutral slot names in the repo** (omar, 2026-12-06): the 12 slots are `celeste`, `coral`, `nube`, `canela`, `lila`, `pecas` (pups) and `saltarin`, `robotin`, `capitan-sol`, `gigante-roca`, `guerrero-trueno`, `jaguar` (heroes), with matching labels. No character names in code, manifests or tests. Party-only character art still goes in `assets/private/<slot>/` (D12); an original, commercial-use set with the same slot names lives outside git too. Earlier rows (D20, Q1) keep their wording as history. |
 
 ## 5. Components
 

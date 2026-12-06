@@ -20,8 +20,8 @@ page when that decision is made.
 ## The day before (about 30 minutes)
 
 1. Update the game and restart it: `cd ~/Ni-os-juegos- && git pull && sudo systemctl restart kidsar`.
-2. Check the costume art is in place. Placeholders are committed; the 12 Bluey + Marvel costumes load
-   from `assets/private/<name>/` (D12). Which 12 and who supplies the art: **TBD (Q1, Q3)**.
+2. Check the costume art is in place. Placeholders are committed; the party costumes load from
+   `assets/private/<slot>/` (D12, D27), e.g. `assets/private/celeste/`.
 3. Run the whole show once, start to finish (sections below), with an adult standing in.
 4. Check the photo folder has room: `df -h ~/.local/share/kidsar/photos`.
 
@@ -66,7 +66,7 @@ page when that decision is made.
   before the party.
 - **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor. Each kid's tile
   lights up as they stand on it; when the countdown ends, each kid wears their tile's costume. Two
-  pages of 6 (Bluey, Marvel); flipping pages is also a key, **TBD (Q6)**. Pressing a costume key
+  pages of 6 (pups, heroes); flipping pages is also a key, **TBD (Q6)**. Pressing a costume key
   afterwards dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks for 6 s, and the photo is taken 5 s in. Gather everyone in the play area facing the TV

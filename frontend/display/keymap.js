@@ -8,7 +8,7 @@
 
 export const KEYMAP = {
   pick: ["c"],                  // C(ostume): floor costume pick, 5 s countdown
-  nextPage: [" ", "PageDown"],  // during the pick: flip the floor page (Bluey <-> Marvel)
+  nextPage: [" ", "PageDown"],  // during the pick: flip the floor page (pups <-> heroes)
   birthday: ["b"],              // B(irthday): countdown, animation, photo, QR
   photo: ["p"],                 // P(hoto) any time: 3-2-1, photo, QR (D23)
   games: ["j"],                 // J(uego): next game, balloons -> poses -> stars (D24)

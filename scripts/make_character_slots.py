@@ -14,25 +14,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_placeholder_art import EFFECTS, canvas, cape, save  # noqa: E402
 
-# Colours are an original party palette, deliberately NOT the characters' own colour schemes:
-# the slot name is only a label that says which character's private art (if any) goes there.
+# Colours are an original party palette, deliberately NOT any character's colour scheme.
+# Slot names and labels are neutral (D27); the private art for a slot goes in assets/private/<slot>/
 # slot folder, label on the TV, fur / dark outline / inner-ear colour
 PUPPIES = [
-    ("bluey", "Bluey", (240, 140, 180), (130, 50, 90), (255, 210, 225)),
-    ("bingo", "Bingo", (150, 110, 210), (70, 40, 120), (215, 195, 245)),
-    ("bandit", "Bandit", (110, 190, 120), (40, 100, 50), (200, 240, 205)),
-    ("chilli", "Chilli", (240, 210, 90), (140, 110, 20), (255, 240, 190)),
-    ("muffin", "Muffin", (90, 190, 190), (30, 100, 100), (195, 240, 240)),
-    ("socks", "Socks", (170, 120, 90), (90, 55, 35), (230, 200, 180)),
+    ("celeste", "Celeste", (240, 140, 180), (130, 50, 90), (255, 210, 225)),
+    ("coral", "Coral", (150, 110, 210), (70, 40, 120), (215, 195, 245)),
+    ("nube", "Nube", (110, 190, 120), (40, 100, 50), (200, 240, 205)),
+    ("canela", "Canela", (240, 210, 90), (140, 110, 20), (255, 240, 190)),
+    ("lila", "Lila", (90, 190, 190), (30, 100, 100), (195, 240, 240)),
+    ("pecas", "Pecas", (170, 120, 90), (90, 55, 35), (230, 200, 180)),
 ]
 # slot folder, label, mask colour, cape colour, emblem colour, emblem shape
 HEROES = [
-    ("spiderman", "Spider-Man", (120, 60, 170), (240, 140, 40), (255, 240, 120), "circle"),
-    ("ironman", "Iron Man", (30, 150, 150), (240, 200, 60), (255, 255, 255), "diamond"),
-    ("capitan", "Capitán América", (230, 110, 40), (60, 140, 90), (255, 240, 200), "dots"),
-    ("hulk", "Hulk", (220, 70, 140), (60, 90, 170), (255, 220, 240), "circle"),
-    ("thor", "Thor", (60, 120, 200), (150, 200, 60), (255, 255, 200), "dots"),
-    ("pantera", "Pantera Negra", (240, 190, 50), (200, 60, 90), (255, 255, 255), "diamond"),
+    ("saltarin", "Saltarín", (120, 60, 170), (240, 140, 40), (255, 240, 120), "circle"),
+    ("robotin", "Robotín", (30, 150, 150), (240, 200, 60), (255, 255, 255), "diamond"),
+    ("capitan-sol", "Capitán Sol", (230, 110, 40), (60, 140, 90), (255, 240, 200), "dots"),
+    ("gigante-roca", "Gigante Roca", (220, 70, 140), (60, 90, 170), (255, 220, 240), "circle"),
+    ("guerrero-trueno", "Guerrero Trueno", (60, 120, 200), (150, 200, 60), (255, 255, 200), "dots"),
+    ("jaguar", "Jaguar", (240, 190, 50), (200, 60, 90), (255, 255, 255), "diamond"),
 ]
 
 
@@ -102,7 +102,7 @@ def main():
         (EFFECTS / slot / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     index = EFFECTS / "index.json"
     old = [n for n in json.loads(index.read_text())["effects"] if n not in dict(slots)]
-    # Floor page 1 = the Bluey family, page 2 = Marvel (D11, D20); the earlier costumes follow.
+    # Floor page 1 = the pups, page 2 = the heroes (D11, D20, D27); the earlier costumes follow.
     index.write_text(json.dumps({"effects": [s for s, _ in slots] + old}, indent=2) + "\n")
     print("index:", [s for s, _ in slots] + old)
 
