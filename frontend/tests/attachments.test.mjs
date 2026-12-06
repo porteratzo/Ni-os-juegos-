@@ -192,3 +192,11 @@ test("kid turned sideways: torso piece keeps half a torso of width and does not 
   assert.ok(r.width >= 1.6 * 0.5 * 0.2 * H - 1e-6, `width ${r.width}`);
   assert.ok(Math.abs(r.angle) <= 0.5 + 1e-9, `angle ${r.angle}`);
 });
+
+test("head turned sideways: costume does not shrink with the ear distance", () => {
+  const p = body(); // shoulders 0.2 W apart
+  p.keypoints[K.LEFT_EAR] = { x: 0.505, y: 0.2, c: 0.9 }; // profile: ears almost on top of each other
+  p.keypoints[K.RIGHT_EAR] = { x: 0.5, y: 0.2, c: 0.9 };
+  const r = placeAttachment(p, { anchor: "face", width: 3 }, W, H);
+  assert.ok(r.width >= 3 * 0.3 * 0.2 * W - 1e-6, `width ${r.width}`);
+});
