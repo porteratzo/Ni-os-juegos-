@@ -4,6 +4,13 @@
 //   head       point = nose (else an eye), unit = head size,   image bottom sits on the point
 //   face       point = between the eyes,   unit = head size,   image centered on the point
 //   shoulders  point = between shoulders,  unit = shoulder width, image top hangs from the point
+//   hand       point = wrist,  unit = head size, image "up" points along elbow -> wrist (fingers)
+//   foot       point = ankle,  unit = head size, image "down" points along knee -> ankle (toes)
+//
+// hand / foot attachments draw once per side ("side": "both" (default) | "left" | "right", the
+// kid's own left/right). Draw the art for the limb on the SCREEN-LEFT side of the body (thumb or
+// big toe on the image's right, toward the body); the other side is mirrored automatically, which
+// also works when the TV view is mirrored.
 //
 // All anchors share these manifest fields:
 //   width            image width in anchor units (alias: width_per_head, width_per_shoulders)
@@ -11,10 +18,21 @@
 //   offset_x/offset_y shift in anchor units (head keeps its historic offset_y scale of 2 head units)
 //   rotate_with      "shoulders" | "eyes" | omitted (no rotation)
 //   align            override where the point sits on the image: "bottom" | "center" | "top"
+//   pivot_y          where the point sits, as a fraction of the image height from the top (beats align)
+//   rotate_with      also "limb" (hand / foot only; their default): follow the forearm / shin
+//   rotate_scale     multiply the rotation (e.g. 0.4 so boots stay flatter than the shin)
 import { K, MIN_CONF } from "./keypoints.js";
 
-export const ANCHORS = ["head", "face", "shoulders"];
-const DEFAULT_ALIGN = { head: "bottom", face: "center", shoulders: "top" };
+export const ANCHORS = ["head", "face", "shoulders", "hand", "foot"];
+export const LIMB_ANCHORS = ["hand", "foot"];
+const DEFAULT_ALIGN = { head: "bottom", face: "center", shoulders: "top", hand: "bottom", foot: "top" };
+// [end joint, joint before it, joint before that, same-side shoulder] per limb anchor and side.
+const LIMBS = {
+  hand: { left: [K.LEFT_WRIST, K.LEFT_ELBOW, K.LEFT_SHOULDER], right: [K.RIGHT_WRIST, K.RIGHT_ELBOW, K.RIGHT_SHOULDER] },
+  foot: { left: [K.LEFT_ANKLE, K.LEFT_KNEE, K.LEFT_HIP], right: [K.RIGHT_ANKLE, K.RIGHT_KNEE, K.RIGHT_HIP] },
+};
+const SHOULDER = { left: K.LEFT_SHOULDER, right: K.RIGHT_SHOULDER };
+const HIP = { left: K.LEFT_HIP, right: K.RIGHT_HIP };
 
 const ok = (p) => p && p.c >= MIN_CONF;
 const dist = (a, b, W, H) => Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
@@ -36,6 +54,31 @@ export function headSize(kp, W, H) {
 function lineAngle(l, r, W, H) {
   const [a, b] = l.x <= r.x ? [l, r] : [r, l];
   return Math.atan2((b.y - a.y) * H, (b.x - a.x) * W);
+}
+
+/** Hand / foot frame for one side: point, the limb direction angle, and whether to mirror the art. */
+function limbFrame(kp, anchor, side, W, H) {
+  const [end, mid1, root] = LIMBS[anchor][side];
+  if (!ok(kp[end])) return null;
+  const from = ok(kp[mid1]) ? kp[mid1] : ok(kp[root]) ? kp[root] : null;
+  // Image "up" for hands follows elbow -> wrist; image "down" for feet follows knee -> ankle.
+  let angle = 0;
+  if (from) {
+    const dx = (kp[end].x - from.x) * W, dy = (kp[end].y - from.y) * H;
+    if (Math.hypot(dx, dy) > 1) angle = anchor === "hand" ? Math.atan2(dx, -dy) : Math.atan2(-dx, dy);
+  }
+  // Art is drawn for the limb on the screen-left of the body; mirror it when this side is on the
+  // screen-right. Decide by the shoulders (else hips), so a raised or crossed arm does not flip.
+  const other = side === "left" ? "right" : "left";
+  const pair = [SHOULDER, HIP].find((m) => ok(kp[m[side]]) && ok(kp[m[other]]));
+  const flip = pair ? kp[pair[side]].x > kp[pair[other]].x : false;
+  return { point: kp[end], angle, flip };
+}
+
+/** Hand / foot attachments are listed once with side "both"; this expands them per side. */
+export function limbSides(att) {
+  if (!LIMB_ANCHORS.includes(att.anchor)) return [null];
+  return att.side === "left" || att.side === "right" ? [att.side] : ["left", "right"];
 }
 
 function rotation(kp, att, W, H) {
@@ -75,8 +118,9 @@ export function torsoLength(kp, W, H) {
 
 /** Where to put an attachment for one person, in pixel space. Returns null if keypoints are missing.
  *  Result: { x, y, width, height (null = keep image aspect), angle, align }. */
-export function placeAttachment(person, att, W, H) {
+export function placeAttachment(person, att, W, H, side = null) {
   const kp = person.keypoints;
+  if (LIMB_ANCHORS.includes(att.anchor)) return placeLimb(kp, att, W, H, side || "left");
   const f = anchorFrame(kp, att.anchor, W, H);
   if (!f || f.unit <= 1) return null; // missing keypoint: degrade gracefully
 
@@ -93,12 +137,34 @@ export function placeAttachment(person, att, W, H) {
     width: f.unit * scale,
     height,
     angle: rotation(kp, att, W, H),
-    align: att.align || DEFAULT_ALIGN[att.anchor],
+    align: att.pivot_y ?? att.align ?? DEFAULT_ALIGN[att.anchor],
+    flip: false,
   };
 }
 
-/** Top-left corner offset of an image of height h relative to the anchor point, per alignment. */
+/** Hand or foot on one side. Offsets are along the image's own axes (they turn with the limb). */
+function placeLimb(kp, att, W, H, side) {
+  const f = limbFrame(kp, att.anchor, side, W, H);
+  const unit = headSize(kp, W, H);
+  if (!f || unit <= 1) return null;
+  const follow = (att.rotate_with ?? "limb") === "limb";
+  const angle = follow ? f.angle * (att.rotate_scale ?? 1) : 0;
+  const ox = (att.offset_x || 0) * unit * (f.flip ? -1 : 1), oy = (att.offset_y || 0) * unit;
+  return {
+    x: f.point.x * W + ox * Math.cos(angle) - oy * Math.sin(angle),
+    y: f.point.y * H + ox * Math.sin(angle) + oy * Math.cos(angle),
+    width: unit * (att.width ?? 1),
+    height: null,
+    angle,
+    align: att.pivot_y ?? att.align ?? DEFAULT_ALIGN[att.anchor],
+    flip: f.flip,
+  };
+}
+
+/** Top-left corner offset of an image of height h relative to the anchor point, per alignment
+ *  ("top" | "center" | "bottom", or a number = fraction of the height from the top). */
 export function alignOffsetY(align, h) {
+  if (typeof align === "number") return -align * h;
   return align === "top" ? 0 : align === "center" ? -h / 2 : -h;
 }
 
@@ -112,8 +178,13 @@ export function validateManifest(m) {
     if (!ANCHORS.includes(a.anchor)) errs.push(`attachment ${i}: unknown anchor ${a.anchor}`);
     if (typeof a.image !== "string") errs.push(`attachment ${i}: missing image`);
     if (a.align && !["top", "center", "bottom"].includes(a.align)) errs.push(`attachment ${i}: bad align`);
-    if (a.rotate_with && !["shoulders", "eyes"].includes(a.rotate_with))
-      errs.push(`attachment ${i}: bad rotate_with`);
+    const limb = LIMB_ANCHORS.includes(a.anchor);
+    const rotations = limb ? ["limb", "none"] : ["shoulders", "eyes"];
+    if (a.rotate_with && !rotations.includes(a.rotate_with)) errs.push(`attachment ${i}: bad rotate_with`);
+    if (a.side !== undefined && !(limb && ["both", "left", "right"].includes(a.side)))
+      errs.push(`attachment ${i}: bad side`);
+    if (a.pivot_y !== undefined && !(typeof a.pivot_y === "number" && a.pivot_y >= 0 && a.pivot_y <= 1))
+      errs.push(`attachment ${i}: pivot_y must be 0..1`);
   }
   return errs;
 }

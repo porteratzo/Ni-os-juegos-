@@ -99,3 +99,87 @@ test("manifest validation catches typos", () => {
   assert.equal(validateManifest({ name: "x", attachments: [{ image: "a.png", anchor: "hed" }] }).length, 1);
   assert.ok(validateManifest({ attachments: [{ anchor: "face", rotate_with: "hips" }] }).length >= 3);
 });
+
+// ---- hand / foot anchors (semi full-body costumes) ----
+import { limbSides } from "../shared/attachments.js";
+
+function fullBody({ mirror = false } = {}) {
+  const p = body();
+  const fx = (x) => (mirror ? 1 - x : x);
+  const set = (i, x, y) => (p.keypoints[i] = { x: fx(x), y, c: 0.9 });
+  if (mirror) for (const k of p.keypoints) if (k.c > 0) k.x = 1 - k.x;
+  // Left arm raised straight up, right arm hanging straight down.
+  set(K.LEFT_ELBOW, 0.4, 0.3); set(K.LEFT_WRIST, 0.4, 0.2);
+  set(K.RIGHT_ELBOW, 0.6, 0.5); set(K.RIGHT_WRIST, 0.6, 0.6);
+  set(K.LEFT_KNEE, 0.45, 0.75); set(K.LEFT_ANKLE, 0.45, 0.9);
+  set(K.RIGHT_KNEE, 0.55, 0.75); set(K.RIGHT_ANKLE, 0.6, 0.9);
+  return p;
+}
+const hand = { anchor: "hand", image: "glove.png", width: 0.8 };
+const foot = { anchor: "foot", image: "boot.png", width: 0.9 };
+
+test("hand and foot attachments draw once per side unless a side is named", () => {
+  assert.deepEqual(limbSides(hand), ["left", "right"]);
+  assert.deepEqual(limbSides({ ...hand, side: "right" }), ["right"]);
+  assert.deepEqual(limbSides({ anchor: "head" }), [null]);
+});
+
+test("hand sits on the wrist, sized by head, fingers along the forearm", () => {
+  const p = fullBody();
+  const up = placeAttachment(p, hand, W, H, "left");
+  assert.ok(Math.abs(up.x - 0.4 * W) < 1e-6 && Math.abs(up.y - 0.2 * H) < 1e-6);
+  assert.ok(Math.abs(up.width - 0.8 * 0.06 * W) < 1e-6);
+  assert.ok(Math.abs(up.angle) < 1e-6, "raised arm: glove upright");
+  const down = placeAttachment(p, hand, W, H, "right");
+  assert.ok(Math.abs(Math.abs(down.angle) - Math.PI) < 1e-6, "hanging arm: glove upside down");
+  assert.equal(up.align, "bottom");
+});
+
+test("limb art is mirrored for the side on the screen-right, also in a mirrored view", () => {
+  const p = fullBody();
+  // Unmirrored: the kid's left shoulder (x 0.4) is screen-left, so the left hand is not flipped.
+  assert.equal(placeAttachment(p, hand, W, H, "left").flip, false);
+  assert.equal(placeAttachment(p, hand, W, H, "right").flip, true);
+  const m = fullBody({ mirror: true });
+  assert.equal(placeAttachment(m, hand, W, H, "left").flip, true);
+  assert.equal(placeAttachment(m, hand, W, H, "right").flip, false);
+});
+
+test("foot sits on the ankle with its top there; rotate_scale keeps boots flatter than the shin", () => {
+  const p = fullBody();
+  const straight = placeAttachment(p, foot, W, H, "left");
+  assert.equal(straight.align, "top");
+  assert.ok(Math.abs(straight.angle) < 1e-6);
+  const slanted = placeAttachment(p, foot, W, H, "right");
+  const damped = placeAttachment(p, { ...foot, rotate_scale: 0.5 }, W, H, "right");
+  assert.ok(Math.abs(slanted.angle) > 0.1);
+  assert.ok(Math.abs(damped.angle - slanted.angle / 2) < 1e-9);
+  assert.equal(placeAttachment(p, { ...foot, rotate_with: "none" }, W, H, "right").angle, 0);
+});
+
+test("pivot_y places the joint inside the image; offsets turn with the limb", () => {
+  const p = fullBody();
+  const r = placeAttachment(p, { ...hand, pivot_y: 0.8, offset_y: -0.5 }, W, H, "right"); // arm down
+  assert.equal(r.align, 0.8);
+  assert.equal(alignOffsetY(0.8, 100), -80);
+  assert.ok(r.y > 0.6 * H, "offset 'up the glove' points down the screen for a hanging arm");
+});
+
+test("missing wrist or ankle skips that piece; missing elbow keeps the glove upright", () => {
+  const p = fullBody();
+  p.keypoints[K.LEFT_WRIST].c = 0;
+  assert.equal(placeAttachment(p, hand, W, H, "left"), null);
+  p.keypoints[K.RIGHT_ELBOW].c = 0; p.keypoints[K.RIGHT_SHOULDER].c = 0;
+  assert.equal(placeAttachment(p, hand, W, H, "right").angle, 0);
+  p.keypoints[K.LEFT_ANKLE].c = 0;
+  assert.equal(placeAttachment(p, foot, W, H, "left"), null);
+});
+
+test("manifest validation for hand / foot fields", () => {
+  assert.deepEqual(validateManifest({ name: "x", attachments: [
+    { image: "g.png", anchor: "hand", side: "both", rotate_with: "limb", pivot_y: 0.8 },
+    { image: "b.png", anchor: "foot", rotate_with: "none", rotate_scale: 0.4 }] }), []);
+  assert.equal(validateManifest({ name: "x", attachments: [{ image: "g.png", anchor: "hand", rotate_with: "eyes" }] }).length, 1);
+  assert.equal(validateManifest({ name: "x", attachments: [{ image: "g.png", anchor: "head", side: "left" }] }).length, 1);
+  assert.equal(validateManifest({ name: "x", attachments: [{ image: "g.png", anchor: "foot", pivot_y: 2 }] }).length, 1);
+});

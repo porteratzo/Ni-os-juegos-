@@ -195,7 +195,10 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
         out: dict[str, list[str]] = {}
         if PRIVATE_ART.is_dir():
             for d in sorted(PRIVATE_ART.iterdir()):
-                files = sorted(f.name for f in d.glob("*.png")) if d.is_dir() else []
+                # PNGs replace committed art; a manifest.json replaces the costume's layout too,
+                # so private art can add hands, feet or a new head piece.
+                files = sorted(f.name for f in d.iterdir() if f.suffix == ".png" or f.name == "manifest.json") \
+                    if d.is_dir() else []
                 if files:
                     out[d.name] = files
         return {"art": out}

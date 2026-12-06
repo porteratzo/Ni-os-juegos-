@@ -91,9 +91,14 @@ def test_private_art_listing(tmp_path, monkeypatch):
 
     (tmp_path / "bluey").mkdir()
     (tmp_path / "bluey" / "ears.png").write_bytes(b"\x89PNG")
+    (tmp_path / "bluey" / "notes.txt").write_text("not served in the listing")
+    (tmp_path / "hulk").mkdir()
+    (tmp_path / "hulk" / "manifest.json").write_text('{"name": "Hulk", "attachments": []}')
+    (tmp_path / "hulk" / "fist.png").write_bytes(b"\x89PNG")
     (tmp_path / "empty").mkdir()
     monkeypatch.setattr(srv, "PRIVATE_ART", tmp_path)
     s = Settings(width=160, height=90, photo_dir=str(tmp_path / "p"), floor_file=str(tmp_path / "f.json"))
     with TestClient(create_app(s)) as c:
-        assert c.get("/api/private-art").json() == {"art": {"bluey": ["ears.png"]}}
+        assert c.get("/api/private-art").json() == {
+            "art": {"bluey": ["ears.png"], "hulk": ["fist.png", "manifest.json"]}}
         assert c.get("/private-art/bluey/ears.png").content == b"\x89PNG"

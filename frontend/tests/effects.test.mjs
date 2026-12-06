@@ -40,3 +40,9 @@ test("private art replaces only the files that exist in assets/private (D12)", a
   assert.equal(artUrl("bluey", "ears.png", ["ears.png"]), "/private-art/bluey/ears.png");
   assert.equal(artUrl("bluey", "nose.png", ["ears.png"]), "/static/effects/bluey/nose.png");
 });
+
+test("a private manifest.json replaces the costume layout (so private art can add hands and feet)", async () => {
+  const { manifestUrl } = await import("../shared/effects.js");
+  assert.equal(manifestUrl("bluey", ["manifest.json", "paw.png"]), "/private-art/bluey/manifest.json");
+  assert.equal(manifestUrl("bluey", ["ears.png"]), "/static/effects/bluey/manifest.json");
+});
