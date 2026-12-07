@@ -68,7 +68,7 @@ def test_end2end_rows_decode_without_nms():
     kps = np.tile([320, 192, 0.9], NUM_KEYPOINTS)
     e2e = np.stack([
         np.concatenate([[270, 92, 370, 292, 0.9, 0], kps]),
-        np.concatenate([[272, 93, 371, 291, 0.8, 0], kps]),  # overlapping: kept, the model already de-duplicated
+        np.concatenate([[100, 92, 200, 292, 0.8, 0], kps]),  # a second person
         np.concatenate([[0, 0, 10, 10, 0.1, 0], kps]),  # padding row below threshold
     ])
     rows = to_rows(e2e)
@@ -93,3 +93,31 @@ def test_missing_model_file_has_a_helpful_error(tmp_path):
     pytest.importorskip("onnxruntime")
     with pytest.raises(FileNotFoundError, match="models fetch"):
         YoloPose(tmp_path / "nope.onnx")
+
+
+def _e2e(box, score, kx, ky):
+    kps = np.stack([kx, ky, np.full(NUM_KEYPOINTS, 0.9)], axis=1).ravel()
+    return np.concatenate([box, [score, 0], kps])
+
+
+def test_end2end_duplicate_of_one_person_is_dropped():
+    """Regression: YOLO26's NMS-free head sometimes returns one adult twice (reference clip), which
+    gave the adult two IDs and two costumes. Same box, same pose: keep only the best."""
+    p = _bare()
+    rng = np.random.default_rng(0)
+    kx, ky = rng.uniform(270, 370, NUM_KEYPOINTS), rng.uniform(92, 292, NUM_KEYPOINTS)
+    e2e = np.stack([_e2e([270, 92, 370, 292], 0.6, kx, ky),
+                    _e2e([272, 95, 368, 290], 0.4, kx + 3, ky - 2)])
+    people = p._decode(to_rows(e2e), 640, 384, 1.0, 0, 0, nms_needed=False)
+    assert [round(x.score, 1) for x in people] == [0.6]
+
+
+def test_end2end_baby_on_a_lap_is_not_a_duplicate():
+    """A small person inside a big person's box is two people: their keypoints are elsewhere."""
+    p = _bare()
+    rng = np.random.default_rng(1)
+    adult = _e2e([200, 50, 400, 350], 0.7, rng.uniform(200, 400, NUM_KEYPOINTS), rng.uniform(50, 350, NUM_KEYPOINTS))
+    # Big overlap on purpose (IoU > 0.6), different pose.
+    baby = _e2e([210, 60, 400, 330], 0.5, rng.uniform(210, 400, NUM_KEYPOINTS), rng.uniform(60, 330, NUM_KEYPOINTS))
+    people = p._decode(to_rows(np.stack([adult, baby])), 640, 384, 1.0, 0, 0, nms_needed=False)
+    assert len(people) == 2

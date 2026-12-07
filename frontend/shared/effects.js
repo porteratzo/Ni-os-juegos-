@@ -1,4 +1,4 @@
-import { placeAttachment, alignOffsetY, validateManifest } from "./attachments.js";
+import { placeAttachment, alignOffsetY, validateManifest, limbSides } from "./attachments.js";
 
 const ROOT = "/static/effects/";
 
@@ -21,20 +21,28 @@ export function artUrl(name, file, privateList) {
   return privateList.includes(file) ? `/private-art/${name}/${file}` : `${ROOT}${name}/${file}`;
 }
 
+/** Where to read a costume's manifest: a private manifest.json (assets/private/<name>/) wins, so the
+ *  party-only art can add pieces (hands, feet, a new head) the public costume does not have. */
+export function manifestUrl(name, privateList) {
+  return artUrl(name, "manifest.json", privateList);
+}
+
 /** Loads an effect folder. A manifest-only effect needs no code; an optional effect.js can override draw(). */
 export async function loadEffect(name) {
   const base = `${ROOT}${name}/`;
   const priv = await privateFiles(name);
-  const manifest = await (await fetch(base + "manifest.json")).json();
+  const manifest = await (await fetch(manifestUrl(name, priv))).json();
   const errs = validateManifest(manifest);
   if (errs.length) throw new Error(`effect ${name}: ${errs.join("; ")}`);
   const images = {};
   for (const a of manifest.attachments || []) {
-    if (images[a.image]) continue;
-    const img = new Image();
-    img.src = artUrl(name, a.image, priv);
-    await img.decode();
-    images[a.image] = img;
+    for (const file of [a.image, a.back_image]) {
+      if (!file || images[file]) continue;
+      const img = new Image();
+      img.src = artUrl(name, file, priv);
+      await img.decode();
+      images[file] = img;
+    }
   }
   let thumbnail = null;
   if (manifest.thumbnail) {
@@ -54,15 +62,20 @@ export async function loadEffect(name) {
     draw(ctx, people, W, H, t) {
       for (const p of people) {
         for (const a of manifest.attachments || []) {
-          const pos = placeAttachment(p, a, W, H);
-          if (!pos) continue; // missing keypoint: degrade gracefully
-          const img = images[a.image];
-          const h = pos.height ?? pos.width * (img.height / img.width);
-          ctx.save();
-          ctx.translate(pos.x, pos.y);
-          ctx.rotate(pos.angle);
-          ctx.drawImage(img, -pos.width / 2, alignOffsetY(pos.align, h), pos.width, h);
-          ctx.restore();
+          for (const side of limbSides(a)) {
+            const pos = placeAttachment(p, a, W, H, side);
+            if (!pos) continue; // missing keypoint: degrade gracefully
+            // Facing away (decided with hysteresis in presence.js): the back-of-head art, if any.
+            const img = images[p.away && a.back_image ? a.back_image : a.image];
+            const h = pos.height ?? pos.width * (img.height / img.width);
+            ctx.save();
+            ctx.globalAlpha = p.alpha ?? 1; // fades from presence.js
+            ctx.translate(pos.x, pos.y);
+            ctx.rotate(pos.angle);
+            if (pos.flip) ctx.scale(-1, 1);
+            ctx.drawImage(img, -pos.width / 2, alignOffsetY(pos.align, h), pos.width, h);
+            ctx.restore();
+          }
         }
       }
       if (custom && custom.draw) custom.draw(ctx, people, W, H, t);

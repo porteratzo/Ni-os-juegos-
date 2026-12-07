@@ -89,11 +89,16 @@ def test_first_real_frame_clears_offline():
 def test_private_art_listing(tmp_path, monkeypatch):
     import kidsar.server as srv
 
-    (tmp_path / "bluey").mkdir()
-    (tmp_path / "bluey" / "ears.png").write_bytes(b"\x89PNG")
+    (tmp_path / "celeste").mkdir()
+    (tmp_path / "celeste" / "ears.png").write_bytes(b"\x89PNG")
+    (tmp_path / "celeste" / "notes.txt").write_text("not served in the listing")
+    (tmp_path / "gigante-roca").mkdir()
+    (tmp_path / "gigante-roca" / "manifest.json").write_text('{"name": "Gigante Roca", "attachments": []}')
+    (tmp_path / "gigante-roca" / "fist.png").write_bytes(b"\x89PNG")
     (tmp_path / "empty").mkdir()
     monkeypatch.setattr(srv, "PRIVATE_ART", tmp_path)
     s = Settings(width=160, height=90, photo_dir=str(tmp_path / "p"), floor_file=str(tmp_path / "f.json"))
     with TestClient(create_app(s)) as c:
-        assert c.get("/api/private-art").json() == {"art": {"bluey": ["ears.png"]}}
-        assert c.get("/private-art/bluey/ears.png").content == b"\x89PNG"
+        assert c.get("/api/private-art").json() == {
+            "art": {"celeste": ["ears.png"], "gigante-roca": ["fist.png", "manifest.json"]}}
+        assert c.get("/private-art/celeste/ears.png").content == b"\x89PNG"

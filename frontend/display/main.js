@@ -8,6 +8,7 @@ import { takePhoto, waitForLink } from "/static/display/show/photo.js";
 import { createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
 import { floorMap, screenQuad } from "/static/display/show/floor.js";
 import { createGames, GAMES } from "/static/display/games/games.js";
+import { createPresence } from "/static/shared/presence.js";
 
 const params = new URLSearchParams(location.search);
 const MIRROR = params.get("mirror") !== "0";
@@ -24,6 +25,7 @@ const perKid = new Map(); // kid id -> costume picked on the floor (overrides `e
 let show = null; // party show (countdown, floor picker, birthday, photo)
 // Games (M9). J starts the next game, Esc stops it (D24); also ?demo=<game> or the console.
 const games = createGames({ beep });
+const presence = createPresence(); // who gets a costume this frame (presence.js)
 const startGame = games.start;
 games.start = (n) => { if (show) show.cancel(); startGame(n); }; // a game ends a show moment, and vice versa (draw)
 window.kidsar = { games };
@@ -193,8 +195,10 @@ function draw(now) {
   games.update(t, people, { aspect: W / H, map });
   games.drawUnder(ctx, W, H, t, map);
   // Costumes: each kid's floor pick, else the keyboard costume.
+  // Costumes only on people seen well enough, with a short fade in and out (no edge flicker).
+  const dressed = presence.update(people, t);
   const groups = new Map();
-  for (const p of people) {
+  for (const p of dressed) {
     const e = perKid.get(p.id) || effect;
     if (!e) continue;
     if (!groups.has(e)) groups.set(e, []);
