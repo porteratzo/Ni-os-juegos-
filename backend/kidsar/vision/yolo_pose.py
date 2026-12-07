@@ -7,7 +7,9 @@ git-ignored). Two ONNX output layouts are understood, both from Ultralytics `for
 - (1, 56, N): 4 box (cx, cy, w, h in input pixels) + 1 person score + 17 x (x, y, conf), before
   NMS (YOLO11; YOLO26 exported with `end2end=False`). NMS runs here.
 - (1, N, 57): x0, y0, x1, y1, score, class + 17 x (x, y, conf), already de-duplicated by the
-  model (YOLO26's default NMS-free "end-to-end" head). No NMS needed.
+  model (YOLO26's default NMS-free "end-to-end" head). In practice it still sometimes returns the
+  same person twice (seen on the reference clip around overlapping people), which put two costumes
+  and two IDs on one adult, so a pose-aware duplicate filter (`dedupe`) runs here too.
 
 IDs are left at 0: the tracker (kidsar.tracking) assigns stable ones.
 """
@@ -93,7 +95,8 @@ class YoloPose:
         if nms_needed:
             order = nms(boxes, out[:, 4], self.iou_threshold)[: self.max_people]
         else:
-            order = [int(i) for i in np.argsort(-out[:, 4])][: self.max_people]
+            kps = out[:, 5:].reshape(-1, NUM_KEYPOINTS, 3)
+            order = dedupe(boxes, out[:, 4], kps)[: self.max_people]
         people = []
         for i in order:
             x0, y0, x1, y1 = boxes[i]
@@ -132,6 +135,32 @@ def nms(boxes: np.ndarray, scores: np.ndarray, iou_threshold: float) -> list[int
         rest = np.array(order)
         ious = iou(boxes[i], boxes[rest])
         order = [int(j) for j, o in zip(rest, ious) if o < iou_threshold]
+    return keep
+
+
+def dedupe(boxes: np.ndarray, scores: np.ndarray, kps: np.ndarray, iou_threshold: float = 0.6,
+           kp_threshold: float = 0.15, kp_conf: float = 0.5) -> list[int]:
+    """Drop detections that are the same person as a better one: boxes overlap (IoU above
+    iou_threshold) AND the confident keypoints sit in the same places (mean distance under
+    kp_threshold x box height). Box overlap alone is not enough: a baby on a parent's lap has a box
+    inside the parent's, but their keypoints are elsewhere. Returns kept indices, best first."""
+    order = [int(i) for i in np.argsort(-scores)]
+    keep: list[int] = []
+    for i in order:
+        dup = False
+        for k in keep:
+            if iou(boxes[k], boxes[i:i + 1])[0] <= iou_threshold:
+                continue
+            both = (kps[k, :, 2] >= kp_conf) & (kps[i, :, 2] >= kp_conf)
+            if both.sum() < 3:
+                dup = True  # boxes agree and too little pose to tell them apart
+                break
+            d = np.linalg.norm(kps[k, both, :2] - kps[i, both, :2], axis=1).mean()
+            if d < kp_threshold * max(boxes[k, 3] - boxes[k, 1], boxes[i, 3] - boxes[i, 1], 1e-6):
+                dup = True
+                break
+        if not dup:
+            keep.append(i)
     return keep
 
 
