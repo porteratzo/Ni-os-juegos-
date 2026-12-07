@@ -10,9 +10,14 @@ import { validateManifest } from "../shared/attachments.js";
 const EFFECTS = join(dirname(fileURLToPath(import.meta.url)), "..", "effects");
 const index = JSON.parse(readFileSync(join(EFFECTS, "index.json"), "utf8")).effects;
 
-test("there are 4 to 9 costumes (keys 1-9) and no duplicates", () => {
-  assert.ok(index.length >= 4 && index.length <= 9);
+test("no duplicate costumes; keys 1-9 reach the first nine, arrows and the floor picker the rest", () => {
+  assert.ok(index.length >= 4);
   assert.equal(new Set(index).size, index.length);
+});
+
+test("the 12 party slots come first: floor page 1 = Bluey family, page 2 = Marvel (D20)", () => {
+  assert.deepEqual(index.slice(0, 12), ["bluey", "bingo", "bandit", "chilli", "muffin", "socks",
+    "spiderman", "ironman", "capitan", "hulk", "thor", "pantera"]);
 });
 
 test("every effect folder is listed in index.json", () => {
@@ -29,3 +34,9 @@ for (const name of index) {
     if (m.thumbnail) assert.ok(existsSync(join(dir, m.thumbnail)), `${name}/${m.thumbnail} missing`);
   });
 }
+
+test("private art replaces only the files that exist in assets/private (D12)", async () => {
+  const { artUrl } = await import("../shared/effects.js");
+  assert.equal(artUrl("bluey", "ears.png", ["ears.png"]), "/private-art/bluey/ears.png");
+  assert.equal(artUrl("bluey", "nose.png", ["ears.png"]), "/static/effects/bluey/nose.png");
+});

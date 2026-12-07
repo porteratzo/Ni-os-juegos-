@@ -7,9 +7,24 @@ export async function loadEffectIndex() {
   return (await (await fetch(ROOT + "index.json")).json()).effects;
 }
 
+let privateArt = null; // costume -> file names with a private replacement (assets/private, D12)
+async function privateFiles(name) {
+  if (!privateArt) {
+    privateArt = fetch("/api/private-art").then((r) => (r.ok ? r.json() : { art: {} })).then((j) => j.art || {})
+      .catch(() => ({}));
+  }
+  return (await privateArt)[name] || [];
+}
+
+/** URL for one costume file: the private replacement if there is one, else the committed file. */
+export function artUrl(name, file, privateList) {
+  return privateList.includes(file) ? `/private-art/${name}/${file}` : `${ROOT}${name}/${file}`;
+}
+
 /** Loads an effect folder. A manifest-only effect needs no code; an optional effect.js can override draw(). */
 export async function loadEffect(name) {
   const base = `${ROOT}${name}/`;
+  const priv = await privateFiles(name);
   const manifest = await (await fetch(base + "manifest.json")).json();
   const errs = validateManifest(manifest);
   if (errs.length) throw new Error(`effect ${name}: ${errs.join("; ")}`);
@@ -17,14 +32,14 @@ export async function loadEffect(name) {
   for (const a of manifest.attachments || []) {
     if (images[a.image]) continue;
     const img = new Image();
-    img.src = base + a.image;
+    img.src = artUrl(name, a.image, priv);
     await img.decode();
     images[a.image] = img;
   }
   let thumbnail = null;
   if (manifest.thumbnail) {
     thumbnail = new Image();
-    thumbnail.src = base + manifest.thumbnail;
+    thumbnail.src = artUrl(name, manifest.thumbnail, priv);
     await thumbnail.decode().catch(() => (thumbnail = null));
   }
   let custom = null;

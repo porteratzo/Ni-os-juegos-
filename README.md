@@ -39,11 +39,11 @@ lands (M1b). `KIDSAR_POSE=fake` overlays the stick figures for testing.
 
 ### Pose and tracking (M1b)
 
-Multi-person pose is YOLO11n-pose (ONNX); the tracker gives each kid a stable ID and smooths jitter.
+Multi-person pose is YOLO26n-pose (ONNX, D22; YOLO11n-pose still works via `KIDSAR_POSE_MODEL`); the tracker gives each kid a stable ID and smooths jitter.
 
 ```bash
 cd backend && pip install -e '.[pose-openvino]'   # on the NUC (Intel); elsewhere '.[pose]'
-pip install -e '.[export]' && python -m kidsar.vision.models fetch   # once: downloads + exports models/yolo11n-pose.onnx
+pip install -e '.[export]' && python -m kidsar.vision.models fetch   # once: downloads + exports models/yolo26n-pose.onnx
 python -m kidsar.tools.pose_eval clip.mp4 --out review.mp4           # speed + ID stability on any video
 python -m kidsar.tools.pose_compare video --models A.onnx B.onnx clip.mp4 --render cmp.mp4   # model quality, see docs/POSE_QUALITY.md
 KIDSAR_SOURCE=video KIDSAR_VIDEO=clip.mp4 python -m kidsar.server   # whole stack on a recorded clip
@@ -54,28 +54,28 @@ video plays at 30 fps (`KIDSAR_POSE_FPS=15`, `KIDSAR_POSE_GLIDE=1`; see D8 in th
 `KIDSAR_POSE_FPS=0` runs it on every frame; `KIDSAR_POSE_GLIDE=0` removes the ~67 ms glide delay.
 
 The `export` extra pulls in PyTorch (~1 GB) only to build the .onnx; you can run `fetch` on another
-machine and copy `models/yolo11n-pose.onnx` to the NUC instead. With the model present, `source=redis`
+machine and copy `models/yolo26n-pose.onnx` to the NUC instead. With the model present, `source=redis`
 and `source=video` use it automatically.
 
 ### Party show: floor costume picker, birthday animation, photo (M5-M7)
 
-Built, but not on keys by default (key choice is Q6 in the architecture doc). To try the proposed
-keys, open `http://localhost:8000/?keys=q6`: `C` floor costume pick (`Space` flips the page while it
-runs), `B` birthday, `F` calibrate the floor, `Esc` back, `H` shows the list on the TV. Keys live in
-one table, `frontend/display/keymap.js`. Without keys: `?demo=pick` or `?demo=birthday`, or in the
-browser console `kidsar.show.pick()`, `kidsar.show.birthday()` or `kidsar.show.cancel()`.
+Keys (D19, on by default; `?keys=off` turns them off): `C` floor costume pick (`Space` flips the page
+while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `F` calibrate the floor,
+`Esc` back, `H` shows the list on the TV. Keys live in one table, `frontend/display/keymap.js`. Also
+`?demo=pick`, `?demo=birthday` or `?demo=photo`, or `kidsar.show.pick()` etc. in the browser console.
 
 - **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
   tile they stand on. A keyboard costume change dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
-  Sharing is off by default (Q2, Q10 open); `KIDSAR_PHOTO_SHARE=drive`, `lan` or `drive,lan` turns
-  on a QR to Google Drive or to a photos-only page on the home Wi-Fi. Setup: `docs/PHOTO_SHARING.md`.
+  They go to Google Drive with a QR on the TV (D17, `KIDSAR_PHOTO_SHARE=drive` on the NUC) once
+  the one-time sign-in is done; redo it the week before the party. No Wi-Fi downloads (D18). Setup: `docs/PHOTO_SHARING.md`.
 
 ### Games (M9 prototype)
 
-Three cooperative games with placeholder art, not on keys yet (Q6, Q11). Open
+Three cooperative games with placeholder art. `J` starts the next one (balloons, poses, stars),
+`Esc` stops it (D24). Also
 `http://localhost:8000/?demo=balloons`, `?demo=poses` or `?demo=stars`, or run
 `kidsar.games.start("balloons")` / `kidsar.games.stop()` in the browser console.
 
@@ -122,4 +122,4 @@ python -m kidsar.tools.oak_pose_bench --ip <camera ip>    # pose on the camera i
 
 ## License
 
-AGPL-3.0, see [LICENSE](LICENSE). Chosen because the pose model weights (Ultralytics YOLO11n-pose) are AGPL-3.0.
+AGPL-3.0, see [LICENSE](LICENSE). Chosen because the pose model weights (Ultralytics YOLO26n-pose and YOLO11n-pose) are AGPL-3.0.

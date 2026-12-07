@@ -26,6 +26,8 @@ from .vision.fake_pose import FakePose, NoPose
 from .vision.models import DEFAULT_MODEL
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+# Recognisable character art, kept out of git (D12, D21): assets/private/<costume>/<file>.png
+PRIVATE_ART = Path(__file__).resolve().parents[2] / "assets" / "private"
 log = logging.getLogger(__name__)
 
 
@@ -187,6 +189,19 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
     def display() -> FileResponse:
         return FileResponse(FRONTEND / "display" / "index.html")
 
+    @app.get("/api/private-art")
+    def private_art() -> dict:
+        """Which costume files have a private replacement (so the display never probes for 404s)."""
+        out: dict[str, list[str]] = {}
+        if PRIVATE_ART.is_dir():
+            for d in sorted(PRIVATE_ART.iterdir()):
+                files = sorted(f.name for f in d.glob("*.png")) if d.is_dir() else []
+                if files:
+                    out[d.name] = files
+        return {"art": out}
+
+    if PRIVATE_ART.is_dir():
+        app.mount("/private-art", StaticFiles(directory=PRIVATE_ART), name="private-art")
     if FRONTEND.exists():
         app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
     return app

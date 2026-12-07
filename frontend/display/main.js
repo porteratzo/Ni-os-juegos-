@@ -5,7 +5,7 @@ import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
-import { createShowKeys, helpLines, keysEnabled } from "/static/display/keymap.js";
+import { createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
 import { floorMap, screenQuad } from "/static/display/show/floor.js";
 import { createGames, GAMES } from "/static/display/games/games.js";
 
@@ -22,7 +22,7 @@ if (DEBUG) hud.style.display = "block";
 let effect = null; // the active costume; null = none
 const perKid = new Map(); // kid id -> costume picked on the floor (overrides `effect` for that kid)
 let show = null; // party show (countdown, floor picker, birthday, photo)
-// Games (M9). Keys are not bound until Q6/Q11 are decided; use ?demo=<game> or the console.
+// Games (M9). J starts the next game, Esc stops it (D24); also ?demo=<game> or the console.
 const games = createGames({ beep });
 const startGame = games.start;
 games.start = (n) => { if (show) show.cancel(); startGame(n); }; // a game ends a show moment, and vice versa (draw)
@@ -65,20 +65,24 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       waitForLink,
       beep,
     });
-    // Show keys: the Q6 proposal (keymap.js), only with ?keys=q6 until Q6 is decided (ARCHITECTURE §13).
+    // Show keys (D19, keymap.js); ?keys=off turns them off.
+    let lastGame = null;
     const showActions = {
       pick: () => show.pick(),
       nextPage: () => show.nextPage(),
       birthday: () => show.birthday(),
-      cancel: () => show.cancel(),
+      photo: () => show.snap(),
+      games: () => { lastGame = nextGame(games.list, games.active ? games.name : lastGame); games.start(lastGame); },
+      cancel: () => { if (games.active) games.stop(); else show.cancel(); },
       calibrate: calibrateFloor,
       help: () => showHelp(helpLines(undefined, Object.keys(showActions))),
     };
-    const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode: () => show.mode }) : null;
+    const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode: () => (games.active ? "game" : show.mode) }) : null;
     window.kidsar.show = show; // window.kidsar already holds { games }
     const demo = params.get("demo");
     if (demo === "pick") show.pick();
     if (demo === "birthday") show.birthday();
+    if (demo === "photo") show.snap();
 
     const picker = createCostumePicker({
       names,

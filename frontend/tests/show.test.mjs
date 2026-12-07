@@ -132,3 +132,17 @@ test("title moves into a top banner before the photo and balloons stay on the si
   assert.ok(at.y < 0.08 && at.k < 0.6);
   for (const b of makeBirthday(6, 7, 5).balloons) assert.ok(b.x < 0.22 || b.x > 0.78, `balloon at ${b.x}`);
 });
+
+test("photo key: 3-2-1, one photo, result, back to live (D23)", async () => {
+  const { show, log } = makeShow();
+  show.snap();
+  const shoot = [];
+  for (let i = 0; i <= 80; i++) {
+    const t = i / 10;
+    if (show.update(t, [], header, true)) { shoot.push(t); await show.capture(t); }
+  }
+  assert.deepEqual(shoot, [3]);
+  assert.equal(log.shots, 1);
+  assert.equal(show.photo.status, "saved");
+  assert.equal(show.mode, "live"); // "saved" result shows 4 s after the photo at 3 s
+});

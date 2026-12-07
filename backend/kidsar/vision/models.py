@@ -1,10 +1,10 @@
 """Pose model files: where they live and how to get them.
 
-    python -m kidsar.vision.models fetch          # -> models/yolo11n-pose.onnx
+    python -m kidsar.vision.models fetch          # -> models/yolo26n-pose.onnx (the game's default, D22)
     python -m kidsar.vision.models fetch --imgsz 320 640
-    python -m kidsar.vision.models fetch --model yolo26n-pose   # -> models/yolo26n-pose.onnx (to compare)
+    python -m kidsar.vision.models fetch --model yolo11n-pose   # -> models/yolo11n-pose.onnx (the previous default)
 
-The weights are Ultralytics YOLO11n-pose, AGPL-3.0, which is why this project is AGPL-3.0 too
+The weights are Ultralytics YOLO26n-pose (and YOLO11n-pose), AGPL-3.0, which is why this project is AGPL-3.0 too
 (see LICENSE). Swapping to a permissively licensed model only touches vision/. They are downloaded as a PyTorch
 file and exported once to ONNX, which needs the `export` extra (ultralytics + torch, ~1 GB) on
 whatever machine runs this; copy the resulting .onnx to the NUC if you'd rather not install torch
@@ -22,11 +22,12 @@ import urllib.request
 from pathlib import Path
 
 MODELS_DIR = Path(__file__).resolve().parents[3] / "models"
-DEFAULT_MODEL = MODELS_DIR / "yolo11n-pose.onnx"
+DEFAULT_MODEL_NAME = "yolo26n-pose"  # D22 (2026-12-05): better than YOLO11n on every measure in docs/POSE_QUALITY.md
+DEFAULT_MODEL = MODELS_DIR / f"{DEFAULT_MODEL_NAME}.onnx"
 
-# name -> (weights URL, sha256). The game's default stays YOLO11n-pose; YOLO26n-pose is here so it
-# can be compared (kidsar.tools.pose_compare) and swapped with KIDSAR_POSE_MODEL. Its default
-# export is NMS-free ("end-to-end", output (1, 300, 57)), which YoloPose reads too.
+# name -> (weights URL, sha256). The game's default is YOLO26n-pose (D22); YOLO11n-pose stays
+# available with KIDSAR_POSE_MODEL. YOLO26's export is NMS-free ("end-to-end", output (1, 300, 57)),
+# which YoloPose reads as well as YOLO11's (1, 56, N).
 WEIGHTS = {
     "yolo11n-pose": ("https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n-pose.pt",
                      "869e83fcdffdc7371fa4e34cd8e51c838cc729571d1635e5141e3075e9319dc0"),
@@ -37,7 +38,7 @@ PT_URL, PT_SHA256 = WEIGHTS["yolo11n-pose"]
 
 
 def fetch(dest: Path = DEFAULT_MODEL, imgsz: tuple[int, int] = (384, 640), force: bool = False,
-          model: str = "yolo11n-pose") -> Path:
+          model: str = DEFAULT_MODEL_NAME) -> Path:
     """Download the PyTorch weights, verify them, export to ONNX at `imgsz` (h, w)."""
     url, sha = WEIGHTS[model]
     if dest.exists() and not force:
@@ -68,7 +69,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch", help="download and export the pose model")
-    f.add_argument("--model", choices=sorted(WEIGHTS), default="yolo11n-pose")
+    f.add_argument("--model", choices=sorted(WEIGHTS), default=DEFAULT_MODEL_NAME)
     f.add_argument("--dest", type=Path, help="default: models/<model>.onnx")
     f.add_argument("--imgsz", type=int, nargs=2, default=(384, 640), metavar=("H", "W"),
                    help="model input size; 384x640 fits 16:9 video (default)")

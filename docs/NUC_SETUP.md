@@ -46,7 +46,7 @@ prints a `WARNING:` line for any that is not right.
 
 ### Pose model (once)
 
-The model file `models/yolo11n-pose.onnx` is not in git. Until it exists the game shows video with
+The model file `models/yolo26n-pose.onnx` is not in git. Until it exists the game shows video with
 no people. Either copy it from another machine into `~/Ni-os-juegos-/models/`, or build it:
 
 ```bash
