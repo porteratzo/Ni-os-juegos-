@@ -12,6 +12,7 @@ from PIL import Image
 
 from .capture.base import Frame, FrameSource
 from .protocol import FrameHeader, encode_message
+from .tags.cards import CardReader
 from .timing import PoseScheduler
 from .tracking.reid import ReId
 from .tracking.tracker import Tracker
@@ -53,6 +54,7 @@ class Pipeline:
         self._pose_thread: Optional[threading.Thread] = None
         # Floor play area sent with every frame (D14); set by the server from the saved calibration.
         self.floor: Optional[list[tuple[float, float]]] = None
+        self.cards: Optional[CardReader] = None  # command cards (D28); set by build_pipeline
         self._last_image = None  # newest camera image, for one-shot jobs such as floor calibration
 
     # --- lifecycle
@@ -62,6 +64,8 @@ class Pipeline:
         self._thread = threading.Thread(target=self._run, name="pipeline", daemon=True)
         self._pose_thread = threading.Thread(target=self._pose_worker, name="pose", daemon=True)
         self._pose_thread.start()
+        if self.cards:
+            self.cards.start()
         self._thread.start()
 
     def stop(self) -> None:
@@ -69,6 +73,8 @@ class Pipeline:
         with self._cond:
             self._cond.notify_all()
         self._pose_wake.set()
+        if self.cards:
+            self.cards.stop()
         for th in (self._thread, self._pose_thread):
             if th:
                 th.join(timeout=2)
@@ -177,6 +183,7 @@ class Pipeline:
     def _publish_due(self, now: float) -> None:
         with self._sched_lock:
             ready = self.scheduler.due(now)
+        cards = [vars(c) for c in self.cards.current()] if self.cards and ready else []
         for (frame, timing), people in ready:
             t1 = time.perf_counter()
             jpeg = self._encode_jpeg(frame)
@@ -185,9 +192,11 @@ class Pipeline:
             # Frames the model skipped (or hasn't finished) report the newest model timing.
             timing = {**self._last_pose_timing, **{k: v for k, v in timing.items() if v}, "encode": (time.perf_counter() - t1) * 1000,
                       "age_at_publish": time.time() * 1000 - frame.t_capture_ms}
+            if self.cards:
+                timing["cards"] = self.cards.last_ms
             self.metrics.last_timing_ms = timing
             self._publish(encode_message(FrameHeader(self._frame_id, frame.t_capture_ms, w, h,
-                                                     people=people, timing_ms=timing, floor=self.floor), jpeg))
+                                                     people=people, timing_ms=timing, floor=self.floor, cards=cards), jpeg))
             self._tick_fps(now)
 
     def _tick_fps(self, now: float) -> None:

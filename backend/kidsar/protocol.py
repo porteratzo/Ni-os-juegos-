@@ -49,6 +49,8 @@ class FrameHeader:
     # Floor play area (D14): 4 normalized camera-image points, back-left, back-right, front-right,
     # front-left. None until the floor is calibrated.
     floor: Optional[list[tuple[float, float]]] = None
+    # Command cards in view (D28): tag id, command name, 4 normalized camera-image corners.
+    cards: list[dict[str, Any]] = field(default_factory=list)
     v: int = PROTOCOL_VERSION
 
 
@@ -75,6 +77,8 @@ def header_to_dict(h: FrameHeader) -> dict[str, Any]:
         ],
         "timing_ms": {k: round(float(v), 2) for k, v in h.timing_ms.items()},
         "floor": {"quad": [[_round(x), _round(y)] for x, y in h.floor]} if h.floor else None,
+        "cards": [{"tag": c["tag"], "name": c["name"], "corners": [[_round(x), _round(y)] for x, y in c["corners"]]}
+                  for c in h.cards],
     }
 
 
@@ -99,6 +103,7 @@ def header_from_dict(d: dict[str, Any]) -> FrameHeader:
         camera_offline=d.get("camera_offline", False),
         timing_ms=d.get("timing_ms", {}),
         floor=[(x, y) for x, y in d["floor"]["quad"]] if d.get("floor") else None,
+        cards=d.get("cards", []),
     )
 
 

@@ -40,6 +40,8 @@ class Settings:
     stale_after_s: float = 1.0
     # Floor calibration (D14), written by POST /api/floor/calibrate.
     floor_file: str = "~/.local/share/kidsar/floor.json"
+    # Command cards (D28, kidsar/tags/cards.py): how many times a second to look for them. 0 = off.
+    card_fps: float = 10.0
     # Party photos (D10): saved here first; nothing is uploaded until a destination is chosen (Q2).
     photo_dir: str = "~/.local/share/kidsar/photos"
     # Where photos are shared (prototypes for Q2/Q10, kidsar/sharing/, docs/PHOTO_SHARING.md):
@@ -75,6 +77,7 @@ class Settings:
             camera_output=_env("CAMERA_OUTPUT", d.camera_output),
             stale_after_s=float(_env("STALE_AFTER_S", str(d.stale_after_s))),
             floor_file=_env("FLOOR_FILE", d.floor_file),
+            card_fps=float(_env("CARD_FPS", str(d.card_fps))),
             photo_dir=_env("PHOTO_DIR", d.photo_dir),
             photo_share=_env("PHOTO_SHARE", d.photo_share),
             photo_drive_state=_env("PHOTO_DRIVE_STATE", d.photo_drive_state),

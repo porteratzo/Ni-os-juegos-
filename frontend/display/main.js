@@ -5,7 +5,10 @@ import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
-import { createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
+import { drawSign, signText, signVisible } from "/static/display/show/sign.js";
+import { cardAllowed, createCardTrigger, drawCardRing } from "/static/display/cards.js";
+import { createRandomDresser } from "/static/display/random-costumes.js";
+import { COSTUME_HELP, WHEN, createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
 import { floorMap, screenQuad } from "/static/display/show/floor.js";
 import { createGames, GAMES } from "/static/display/games/games.js";
 import { createPresence } from "/static/shared/presence.js";
@@ -21,7 +24,10 @@ const hud = document.getElementById("hud");
 if (DEBUG) hud.style.display = "block";
 
 let effect = null; // the active costume; null = none
-const perKid = new Map(); // kid id -> costume picked on the floor (overrides `effect` for that kid)
+const perKid = new Map(); // kid id -> their own costume, random or picked on the floor (overrides `effect`)
+let dresser = null; // random costumes for people who have none (random-costumes.js)
+let cardTrigger = null; // command cards (cards.js)
+let sign = { on: false, text: "" }; // birthday sign (show/sign.js)
 let show = null; // party show (countdown, floor picker, birthday, photo)
 // Games (M9). J starts the next game, Esc stops it (D24); also ?demo=<game> or the console.
 const games = createGames({ beep });
@@ -48,10 +54,11 @@ const loadCached = (name) => {
   return effectCache.get(name);
 };
 const loadedNow = new Map(); // name -> effect, filled as loads finish (the draw loop cannot await)
+let allLoaded = null; // Set of loaded names once every load has finished or failed
 
 Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r) => r.json())])
   .then(([names, party]) => {
-    names.forEach((n) => loadCached(n).then((e) => loadedNow.set(n, e)).catch(() => {}));
+    Promise.allSettled(names.map((n) => loadCached(n).then((e) => loadedNow.set(n, e)))).then(() => (allLoaded = new Set(loadedNow.keys())));
     show = createShow({
       party,
       names,
@@ -67,6 +74,8 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       waitForLink,
       beep,
     });
+    sign.text = signText(party);
+    dresser = createRandomDresser({ names: party.random_costumes.filter((n) => names.includes(n)) });
     // Show keys (D19, keymap.js); ?keys=off turns them off.
     let lastGame = null;
     const showActions = {
@@ -75,11 +84,29 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       birthday: () => show.birthday(),
       photo: () => show.snap(),
       games: () => { lastGame = nextGame(games.list, games.active ? games.name : lastGame); games.start(lastGame); },
+      balloons: () => games.start(lastGame = "balloons"),
+      poses: () => games.start(lastGame = "poses"),
+      stars: () => games.start(lastGame = "stars"),
+      sign: () => { sign.on = !sign.on; lastRender = 0; },
       cancel: () => { if (games.active) games.stop(); else show.cancel(); },
       calibrate: calibrateFloor,
-      help: () => showHelp(helpLines(undefined, Object.keys(showActions))),
+      help: () => toggleHelp([...helpLines(undefined, Object.keys(showActions), CARD_ACTIONS), ...COSTUME_HELP,
+        "", "▣  también con tarjeta: enséñala 1 segundo"]),
     };
-    const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode: () => (games.active ? "game" : show.mode) }) : null;
+    const mode = () => (games.active ? "game" : show.mode);
+    // Command cards (D28, D31). The costume card flips the floor page each time it starts a pick, because
+    // during the countdown only the stop card works.
+    let cardPicks = 0;
+    const cardActions = {
+      ...showActions,
+      pick: () => { if (cardPicks++) show.nextPage(); show.pick(); },
+      photo: () => show.snap(party.card_photo_countdown_s),
+    };
+    cardTrigger = createCardTrigger({
+      allowed: (name) => Boolean(cardActions[name]) && cardAllowed(name, mode(), WHEN),
+      onFire: (name) => { beep(true); cardActions[name](); },
+    });
+    const showKeys = keysEnabled(params, localStorage) ? createShowKeys({ actions: showActions, mode }) : null;
     window.kidsar.show = show; // window.kidsar already holds { games }
     const demo = params.get("demo");
     if (demo === "pick") show.pick();
@@ -89,13 +116,13 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
     const picker = createCostumePicker({
       names,
       load: loadCached,
-      initial: params.get("effect") || localStorage.getItem("kidsar.effect"),
+      initial: params.get("effect"), // no ?effect= : everyone starts with a random costume
+      onRandom: () => { effect = null; perKid.clear(); dresser.start(); lastRender = 0; },
       onChange: (e) => {
         effect = e;
+        dresser.stop();
         perKid.clear(); // a keyboard pick dresses everyone the same again
         lastRender = 0; // redraw the current frame with the new costume
-        if (e) localStorage.setItem("kidsar.effect", e.name);
-        else localStorage.removeItem("kidsar.effect");
         showBanner(e);
       },
     });
@@ -103,7 +130,6 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const action = showKeys && showKeys.handleKey(ev.key);
       if (action) {
-        if (action !== "help") helpEl.classList.remove("show"); // keep the countdown visible
         ev.preventDefault();
         return;
       }
@@ -123,12 +149,12 @@ async function calibrateFloor() {
 }
 
 const helpEl = document.getElementById("help");
-let helpTimer = 0;
-function showHelp(lines) {
+/** Every command that has a printed card (backend/kidsar/tags/cards.py). */
+const CARD_ACTIONS = ["pick", "photo", "cancel", "balloons", "poses", "stars", "sign"];
+/** Stays until H is pressed again. It is page text, not canvas, so it never lands in a photo. */
+function toggleHelp(lines) {
   helpEl.textContent = lines.join("\n");
-  helpEl.classList.add("show");
-  clearTimeout(helpTimer);
-  helpTimer = setTimeout(() => helpEl.classList.remove("show"), 6000);
+  helpEl.classList.toggle("show");
 }
 
 function showText(text, ms = 2000) {
@@ -197,6 +223,10 @@ function draw(now) {
   // Costumes: each kid's floor pick, else the keyboard costume.
   // Costumes only on people seen well enough, with a short fade in and out (no edge flicker).
   const dressed = presence.update(people, t);
+  if (dresser && dresser.on) {
+    const worn = new Map([...perKid].map(([id, e]) => [id, e.name]));
+    for (const [id, name] of dresser.assign(dressed.map((p) => p.id), worn, allLoaded)) perKid.set(id, loadedNow.get(name));
+  }
   const groups = new Map();
   for (const p of dressed) {
     const e = perKid.get(p.id) || effect;
@@ -205,6 +235,7 @@ function draw(now) {
     groups.get(e).push(p);
   }
   for (const [e, ps] of groups) e.draw(ctx, ps, W, H, t);
+  if (show && signVisible({ on: sign.on, mode: games.active ? "game" : show.mode, photoMoment: show.photoMoment })) drawSign(ctx, W, H, sign.text);
   if (show) show.drawOver(ctx, W, H, t);
   games.drawOver(ctx, W, H, t);
   if (shoot) {
@@ -218,6 +249,8 @@ function draw(now) {
       }
     });
   }
+  // After the photo was taken above, so the ring is never in it.
+  if (cardTrigger) drawCardRing(ctx, W, H, cardTrigger.update(t, header.cards), MIRROR);
   if (show) show.drawResult(ctx, W, H, t, show.mode === "result" ? qrImage : null);
 
   if (DEBUG) {

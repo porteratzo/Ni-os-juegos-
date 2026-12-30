@@ -19,6 +19,7 @@ from .config import Settings
 from .photos import MAX_BYTES, PhotoStore, qr_svg
 from .pipeline import Pipeline
 from .sharing import build_uploader, parse_modes
+from .tags.cards import build_reader
 from .tags.floor import CalibrationError, FloorCalibration, calibrate
 from .timing import PoseScheduler
 from .tracking.reid import ReId
@@ -69,7 +70,9 @@ def build_pipeline(s: Settings) -> Pipeline:
     # Rate limiting only pays off for the real model; fake/no pose stays on every frame.
     scheduler = PoseScheduler(s.pose_fps, s.pose_glide) if pose_name == "yolo" else None
     reid = ReId(ttl_s=s.reid_ttl_s) if tracker is not None and s.reid_ttl_s > 0 else None
-    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler, reid=reid)
+    pipe = Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler, reid=reid)
+    pipe.cards = build_reader(pipe.latest_image, s.card_fps)
+    return pipe
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None,

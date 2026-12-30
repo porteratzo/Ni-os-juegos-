@@ -146,3 +146,21 @@ test("photo key: 3-2-1, one photo, result, back to live (D23)", async () => {
   assert.equal(show.photo.status, "saved");
   assert.equal(show.mode, "live"); // "saved" result shows 4 s after the photo at 3 s
 });
+
+test("a card's photo counts down 5 s, and the photo frame counts as a photo moment (sign, D29)", async () => {
+  const { show, log } = makeShow();
+  const at = (t) => show.update(t, [], {}, true);
+  show.snap(5);
+  at(0);
+  assert.equal(show.photoMoment, true);
+  assert.equal(at(4.9), false);
+  assert.equal(at(5.01), true); // the frame to photograph
+  assert.equal(show.photoMoment, true);
+  await show.capture(5.01);
+  assert.equal(log.shots, 1);
+  at(5.05);
+  assert.equal(show.photoMoment, false);
+  assert.equal(show.mode, "result");
+  at(9.2);
+  assert.equal(show.mode, "live");
+});

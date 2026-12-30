@@ -75,3 +75,10 @@ test("on by default; ?keys=off or localStorage turns them off", () => {
   assert.equal(keysEnabled(new URLSearchParams(""), store("off")), false);
   assert.equal(keysEnabled(new URLSearchParams("keys=on"), store("off")), true);
 });
+
+test("one key per game, the sign and the next background (D32); help works in every mode", () => {
+  const idx = keyIndex();
+  for (const [k, a] of Object.entries({ g: "balloons", o: "poses", e: "stars", l: "sign", n: "background" })) assert.equal(idx.get(k), a);
+  assert.deepEqual([...WHEN.help].sort(), ["birthday", "game", "live", "photo", "pick", "result"]);
+  assert.deepEqual(helpLines(KEYMAP, ["photo", "birthday"], ["photo"]), ["B  ¡Cumpleaños! (cuenta atrás + foto)", "P  Foto (cuenta atrás 3-2-1)  ▣"]);
+});
