@@ -398,6 +398,11 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ✅ approved — C (no local downloads) (D18) |
 | Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ✅ approved — A (all three, one key cycles) (D24) |
 | Q12 | Switch the default pose model to YOLO26n-pose? | A: switch now, confirm on a clip of the kids | ✅ approved — A (switch to YOLO26n-pose now) (D22) |
+| Q13 | What is printed on the command cards: QR codes or square tags? | A: square tags with a big picture | ⬜ awaiting your decision |
+| Q14 | Where does the rectangular birthday sign go? | A: behind the kids, top edge as fallback | ⬜ awaiting your decision |
+| Q15 | Which 4 full backgrounds? | A: garden, beach, night city, space base (original scenes) | ⬜ awaiting your decision |
+| Q16 | What stops a card from firing by accident? | A: hold 1 s, then the card must leave the picture | ⬜ awaiting your decision |
+| Q17 | Keys for the new commands | A: G, O, E, L, N | ⬜ awaiting your decision |
 
 ### Q1. Which 12 characters?
 
@@ -577,3 +582,48 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     leaves accuracy and speed on the table.
 - **Recommendation:** A, then confirm with B's checks before the party; switching back is one setting.
 - **Status:** ✅ approved — A (switch to YOLO26n-pose now) (2026-12-05, recorded as D22)
+
+### Q13. What is printed on the command cards?
+
+- **Background:** You asked for QR codes. The game already reads square tags (ArUco) to set up the floor (`backend/kidsar/tags/floor.py`). In a simulation at 720p, a QR stopped reading as soon as the card moved beyond about 2 m. The tag kept reading at 3.4 m.
+- **Options:**
+  - **A. Square tags that look like simple QR codes, with a big picture and name on the card.** Pros: work across the room and in kids' hands; reader already in the project. Cons: a phone can't scan them.
+  - **B. Real QR codes.** Pros: exactly what you asked for. Cons: must be held still within about 2 m, and cost 4 to 5 times more computing.
+- **Recommendation:** A. It feels the same to use and fails far less.
+- **Status:** ⬜ awaiting your decision
+
+### Q14. Where does the rectangular birthday sign go?
+
+- **Background:** There is no sign today, only title text inside the birthday animation (`frontend/display/show/birthday.js`). Hanging it behind the kids needs the people cut-out; placing it in front does not.
+- **Options:**
+  - **A. Behind the kids, like a banner on the wall, with the top edge as fallback.** Pros: looks like a real party backdrop. Cons: depends on the cut-out working on the NUC.
+  - **B. Always along the top edge, in front.** Pros: certain to work, no extra computing. Cons: looks like a frame, and can cover a tall adult's head.
+- **Recommendation:** A. The top-edge version gets built first either way, so nothing is lost if the cut-out fails.
+- **Status:** ⬜ awaiting your decision
+
+### Q15. Which 4 full backgrounds?
+
+- **Background:** You asked for cartoony scenes in the style of the two costume families. I would draw original scenes rather than copy places from the shows, because the repo is public and the photos go to other families.
+- **Options:**
+  - **A. Two for the pups, two for the heroes:** a sunny garden with a big tree and party tables; a beach with sandcastles; a night city seen from a rooftop; a space base with planets. Pros: matches both costume pages, four clearly different looks. Cons: none are places the kids know by name.
+  - **B. Your own list of 4 themes.** Pros: fits Antonio and Alex's tastes. Cons: needs your input by January 10.
+- **Recommendation:** A.
+- **Status:** ⬜ awaiting your decision
+
+### Q16. What stops a card from firing by accident?
+
+- **Background:** Kids will grab the cards, and a card left on a table in view would keep triggering. Keys already ignore commands that make no sense at that moment (`WHEN` in `frontend/display/keymap.js`).
+- **Options:**
+  - **A. Hold for 1 second while a ring fills, then the card must leave the picture before it works again.** During a countdown or a game only the stop card works. Pros: simple, visible, one card is enough. Cons: a determined kid can still trigger commands.
+  - **B. The same, plus a grown-up "unlock" card shown first.** Pros: kids can't run the show. Cons: two cards for every command.
+- **Recommendation:** A, with the cards kept by a grown-up. The birthday animation stays on key B only, so nobody spoils it.
+- **Status:** ⬜ awaiting your decision
+
+### Q17. Which keys do the new commands get?
+
+- **Background:** C, B, P, J, F, H, Esc, R, Space, the arrows, Page Up/Down and the numbers are taken. Per-game keys and background keys are new.
+- **Options:**
+  - **A. `G` balloons (globos), `O` poses, `E` stars (estrellas), `L` birthday sign (letrero), `N` next background (off, then scenes 1 to 4).** J still goes to the next game. Pros: nothing you know changes. Cons: reaching scene 4 takes four presses of N.
+  - **B. Your own mapping.**
+- **Recommendation:** A.
+- **Status:** ⬜ awaiting your decision
