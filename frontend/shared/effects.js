@@ -1,6 +1,8 @@
 import { placeAttachment, alignOffsetY, validateManifest, limbSides } from "./attachments.js";
+import { imageOpenings, placeOpening, clipOutside } from "./face-hole.js";
 
 const ROOT = "/static/effects/";
+const HEAD_ANCHORS = ["head", "face"];
 
 /** The costume list, in keyboard order (frontend/effects/index.json). */
 export async function loadEffectIndex() {
@@ -41,6 +43,37 @@ export function manifestUrl(name, privateList) {
   return artUrl(name, "manifest.json", privateList);
 }
 
+/** Draws one person's pieces in manifest order, so list the cape before the mask and hat.
+ *  openings: image file -> see-through holes of the head pieces. Body pieces under a head piece are left
+ *  out of its holes, so a kid leaning forward shows their face there and not their own costume's body.
+ *  Head pieces are drawn whole: glasses may sit on top of a mask. */
+export function drawPieces(ctx, p, attachments, images, openings, W, H) {
+  const pieces = [];
+  for (const a of attachments) {
+    for (const side of limbSides(a)) {
+      const pos = placeAttachment(p, a, W, H, side);
+      if (!pos) continue; // missing keypoint: degrade gracefully
+      // Facing away (decided with hysteresis in presence.js): the back-of-head art, if any.
+      const file = p.away && a.back_image ? a.back_image : a.image;
+      const img = images[file];
+      const h = pos.height ?? pos.width * (img.height / img.width);
+      const top = alignOffsetY(pos.align, h);
+      const holes = (openings[file] || []).map((o) => placeOpening(o, pos, h, top));
+      pieces.push({ img, pos, h, top, holes, onHead: HEAD_ANCHORS.includes(a.anchor) });
+    }
+  }
+  pieces.forEach(({ img, pos, h, top, onHead }, i) => {
+    ctx.save();
+    if (!onHead) clipOutside(ctx, pieces.slice(i + 1).flatMap((q) => q.holes), W, H);
+    ctx.globalAlpha = p.alpha ?? 1; // fades from presence.js
+    ctx.translate(pos.x, pos.y);
+    ctx.rotate(pos.angle);
+    if (pos.flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -pos.width / 2, top, pos.width, h);
+    ctx.restore();
+  });
+}
+
 /** Loads an effect folder. A manifest-only effect needs no code; an optional effect.js can override draw(). */
 export async function loadEffect(name) {
   const base = `${ROOT}${name}/`;
@@ -48,7 +81,7 @@ export async function loadEffect(name) {
   const manifest = await (await fetch(manifestUrl(name, priv))).json();
   const errs = validateManifest(manifest);
   if (errs.length) throw new Error(`effect ${name}: ${errs.join("; ")}`);
-  const images = {};
+  const images = {}, openings = {};
   for (const a of manifest.attachments || []) {
     for (const file of [a.image, a.back_image]) {
       if (!file || images[file]) continue;
@@ -56,6 +89,7 @@ export async function loadEffect(name) {
       img.src = artUrl(name, file, priv);
       await img.decode();
       images[file] = img;
+      if (HEAD_ANCHORS.includes(a.anchor)) openings[file] = imageOpenings(img);
     }
   }
   let thumbnail = null;
@@ -72,26 +106,8 @@ export async function loadEffect(name) {
     name,
     manifest,
     thumbnail,
-    // Attachments draw in manifest order, so list the cape before the mask and hat.
     draw(ctx, people, W, H, t) {
-      for (const p of people) {
-        for (const a of manifest.attachments || []) {
-          for (const side of limbSides(a)) {
-            const pos = placeAttachment(p, a, W, H, side);
-            if (!pos) continue; // missing keypoint: degrade gracefully
-            // Facing away (decided with hysteresis in presence.js): the back-of-head art, if any.
-            const img = images[p.away && a.back_image ? a.back_image : a.image];
-            const h = pos.height ?? pos.width * (img.height / img.width);
-            ctx.save();
-            ctx.globalAlpha = p.alpha ?? 1; // fades from presence.js
-            ctx.translate(pos.x, pos.y);
-            ctx.rotate(pos.angle);
-            if (pos.flip) ctx.scale(-1, 1);
-            ctx.drawImage(img, -pos.width / 2, alignOffsetY(pos.align, h), pos.width, h);
-            ctx.restore();
-          }
-        }
-      }
+      for (const p of people) drawPieces(ctx, p, manifest.attachments || [], images, openings, W, H);
       if (custom && custom.draw) custom.draw(ctx, people, W, H, t);
     },
     dispose() {
