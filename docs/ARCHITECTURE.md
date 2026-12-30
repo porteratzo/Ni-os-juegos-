@@ -156,6 +156,14 @@ Four processes, one machine: the **camera service** (`my_depthai`, owns the devi
 | D25 | **Magic props: two, after the party features** (Q8, option A): a round shield and a hammer (D15, M8). Approved by omar on 2026-12-05. | omar's answer to Q8. | See Q8 in §13. |
 | D26 | **Floor tags are picked up after calibrating** (Q9, option A); lay them again and press `F` if the camera moves. Approved by omar on 2026-12-05. | omar's answer to Q9. | See Q9 in §13. |
 | D27 | **Neutral slot names in the repo** (omar, 2026-12-06): the 12 slots are `celeste`, `coral`, `nube`, `canela`, `lila`, `pecas` (pups) and `saltarin`, `robotin`, `capitan-sol`, `gigante-roca`, `guerrero-trueno`, `jaguar` (heroes), with matching labels. No character names in code, manifests or tests. Party-only character art still goes in `assets/private/<slot>/` (D12); an original, commercial-use set with the same slot names lives outside git too. Earlier rows (D20, Q1) keep their wording as history. |
+| D28 | **Command cards use square tags, not QR codes** (Q13, option A): ArUco `DICT_4X4_50`, ids 30-49, ~17 cm, with a big picture and name on the card. Table: `backend/kidsar/tags/cards.py`; print with `scripts/print_cards.py`. Still to confirm with the real camera. Approved by omar on 2026-12-30. | A moving QR was only read within ~2 m in a 720p simulation; the tag was read at 3.4 m while moving, and the reader was already in the project. | See Q13 in §13. |
+| D29 | ~~The rectangular birthday sign hangs behind the kids~~ (Q14, option A). **Replaced the same day by D33:** omar meant a picture frame, not a sign. | Kept as history. | See Q14 in §13. |
+| D30 | **Four full backgrounds, drawn as original scenes** (Q15, option A): a sunny garden with party tables, a beach with sandcastles, a night city from a rooftop, a space base. No characters, props or places from the shows. Drawn 2026-12-30: `frontend/display/backgrounds/*.svg`, made by `scripts/make_party_art.py`; not shown in the game yet; they join the `N` key once the cut-out works. Go or no-go on January 17, after the cut-out is tried on the NUC. Approved by omar on 2026-12-30. | omar's answer to Q15. | See Q15 in §13. |
+| D31 | **A card must be held for 1 second** (Q16, option A) while a ring fills, then leave the picture before it works again. During a countdown or a game only the stop card works. No unlock card; a grown-up keeps the cards. The birthday animation has no card, only `B`. Logic: `frontend/display/cards.js`. Approved by omar on 2026-12-30. | omar's answer to Q16. | See Q16 in §13. |
+| D32 | **Keys for the new commands** (Q17, option A): `G` balloons, `O` poses, `E` stars, `L` birthday picture frame, `N` next background. `J` still goes to the next game. Approved by omar on 2026-12-30. | omar's answer to Q17. | See Q17 in §13. |
+| D33 | **The birthday "rectangle" is a picture frame** (omar, 2026-12-30: "a rectangle around the edges with the centre cut out, but not so square, make it fun looking like a themed picture frame"). A border around the whole screen with an uneven inner edge and "Antonio y Alex" on a ribbon, in front of the video, so it needs no people cut-out. Three original designs in `frontend/display/frames/`: `puppies`, `heroes`, `cake`; choosing between them is D34. Code: `frontend/display/show/frame.js`. | omar's correction of Q14. | A sign along the top edge or behind the kids (D29). |
+| D34 | **All three picture frames are background choices** (Q18; omar, 2026-12-30: "add them as choices for background"). `N` goes through puppies, superhero kids, cake, off; `L` turns the current one off and on; each frame has its own card (36, 41, 42), and showing it again turns it off. The game starts with `frame` in `party.json` (`puppies`; `off` for none). Photos show whatever is on, so off means no frame in photos; the birthday photo then keeps the names as a small title at the top. The four full scenes join `N` and get cards 37-40 once the cut-out works (D30). | omar's answer to Q18, plus a default and an off that also covers photos. | One fixed frame; a frame in every photo even when off. |
+| D35 | **Extra art is imported as a pack** (omar, 2026-12-30: another agent makes more costumes, backgrounds and frames, "so we can simply import them into the app"). `scripts/import_art.py` checks a folder or zip and installs it into the git-ignored `assets/private/`; layout in `docs/ART_PACK.md`. It adds to the built-in art and never replaces it. The pack is treated as untrusted: nothing is unpacked to a path it chose, only PNG and JSON are read, pictures are saved again, and a manifest cannot name a script. One problem stops the whole import unless `--skip-bad`. Code: `backend/kidsar/art_pack.py`. | Art from outside should need no code change, and a broken file should show up before the party. | Copying files by hand into `assets/private/`. |
 
 ## 5. Components
 
@@ -211,7 +219,7 @@ Esc: back to live from anywhere
 ```
 
 - **Countdown:** big numbers with a beep, shared by both flows.
-- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, 6 s. Drawn on the same canvas so it lands in the photo too. Just before the photo the title shrinks into a banner along the top edge, and balloons only rise along the sides, so faces stay clear. Names, message and timings are in `frontend/display/show/party.json`, not in code.
+- **Animation:** confetti, balloons and fireworks over the live video, title text bouncing in, 6 s. Drawn on the same canvas so it lands in the photo too. Just before the photo the title shrinks away and the picture frame (D33) comes in with the names, and balloons only rise along the sides, so faces stay clear. Names, message and timings are in `frontend/display/show/party.json`, not in code.
 - **Photo:** the display canvas is snapshotted (`canvas.toBlob`, JPEG) and sent to `POST /api/photo`; the server saves it first (`kidsar/photos.py`, `KIDSAR_PHOTO_DIR`), then, if an uploader is configured, uploads in the background. The display polls `GET /api/photo/<id>` and draws the QR from `GET /api/photo/<id>/qr.svg` (made on the NUC, no network needed) once a share link exists. No uploader ships yet (Q2, Q10), so today the TV says "¡Foto guardada!".
 - **Floor tiles:** the play area found by floor calibration (D14; without it, the bottom ~35% of the image; an on-screen adjuster is backlog B3) is split into 6 tiles in floor coordinates and drawn semi-transparent under the kids, warped to the floor's perspective. Each kid's tile is highlighted live while the countdown runs, so they can see what they will get.
 
@@ -219,6 +227,8 @@ Esc: back to live from anywhere
 
 - `floor.py` (built): one-shot detection of the 4 corner tags in any order, sorted into a play-area quad, saved to `KIDSAR_FLOOR_FILE` and sent with every frame. The display builds the perspective mapping from the quad (`frontend/display/show/floor.js`), mirrored for the TV.
 - `props.py`: per-frame tag detection, prop pose (4 corners, centre, angle, size), short hold when lost, nearest-wrist owner.
+- `cards.py` (built, reading only): command cards in view (D28), read in their own thread `KIDSAR_CARD_FPS` times a second (0 = off) and sent as `cards` in the stream header. `frontend/display/cards.js` turns them into commands (D31).
+- `scripts/print_cards.py` (built): printable A4 cards for the commands that exist today.
 - `scripts/print_tags.py` (built, floor tags only): printable A4 PDF, one 15 cm tag per page. Prop tags (10-29) come with M8.
 
 ### 5.7 Games (`frontend/display/games/`)
@@ -266,6 +276,7 @@ WebSocket `/ws/stream` binary message: `[4-byte big-endian header length][JSON h
   ],
   "props": [ { "tag": 12, "kind": "hammer", "corners": [[0.41,0.30],[0.47,0.31],[0.46,0.37],[0.40,0.36]], "owner": 3 } ],  // D15
   "floor": { "quad": [[0.30,0.50],[0.75,0.50],[0.95,0.97],[0.08,0.97]] },  // D14: back-left, back-right, front-right, front-left (camera image); null if not calibrated
+  "cards": [ { "tag": 31, "name": "photo", "corners": [[0.52,0.40],[0.56,0.40],[0.56,0.47],[0.52,0.47]] } ],  // D28: command cards in view (camera image)
   "camera_offline": false,           // true when the broker sent a fallback frame; no people then
   "timing_ms": { "redis_decode": 6, "pose": 14, "track": 1, "age_at_publish": 55 }
 }
@@ -398,6 +409,12 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 | Q10 | Can parents' phones fetch photos from the NUC over the home Wi-Fi? | A: yes, photos only, separate port | ✅ approved — C (no local downloads) (D18) |
 | Q11 | Which games go to the party, and how do they start? | A: all three, one key cycles them | ✅ approved — A (all three, one key cycles) (D24) |
 | Q12 | Switch the default pose model to YOLO26n-pose? | A: switch now, confirm on a clip of the kids | ✅ approved — A (switch to YOLO26n-pose now) (D22) |
+| Q13 | What is printed on the command cards: QR codes or square tags? | A: square tags with a big picture | ✅ approved — A (square tags) (D28) |
+| Q14 | Where does the rectangular birthday sign go? | A: behind the kids, top edge as fallback | ✅ approved — A, then replaced by omar the same day: a picture frame (D33) |
+| Q15 | Which 4 full backgrounds? | A: garden, beach, night city, space base (original scenes) | ✅ approved — A (the four suggested scenes) (D30) |
+| Q16 | What stops a card from firing by accident? | A: hold 1 s, then the card must leave the picture | ✅ approved — A (hold for 1 second, no unlock card) (D31) |
+| Q17 | Keys for the new commands | A: G, O, E, L, N | ✅ approved — A (G, O, E, L, N) (D32) |
+| Q18 | Which birthday picture frame is used at the party? | A: puppies | ✅ approved — all three, as background choices (D34) |
 
 ### Q1. Which 12 characters?
 
@@ -577,3 +594,58 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
     leaves accuracy and speed on the table.
 - **Recommendation:** A, then confirm with B's checks before the party; switching back is one setting.
 - **Status:** ✅ approved — A (switch to YOLO26n-pose now) (2026-12-05, recorded as D22)
+
+### Q13. What is printed on the command cards?
+
+- **Background:** You asked for QR codes. The game already reads square tags (ArUco) to set up the floor (`backend/kidsar/tags/floor.py`). In a simulation at 720p with a 17 cm code, a moving QR was only read within about 2 m, and a still one up to about 3.4 m. The tag was read at 3.4 m even while moving.
+- **Options:**
+  - **A. Square tags that look like simple QR codes, with a big picture and name on the card.** Pros: work across the room and in kids' hands; reader already in the project. Cons: a phone can't scan them.
+  - **B. Real QR codes.** Pros: exactly what you asked for. Cons: must be held still beyond about 2 m, and cost 4 to 5 times more computing.
+- **Recommendation:** A. It feels the same to use and fails far less.
+- **Status:** ✅ approved — A (square tags) (2026-12-30, recorded as D28)
+
+### Q14. Where does the rectangular birthday sign go?
+
+- **Background:** There is no sign today, only title text inside the birthday animation (`frontend/display/show/birthday.js`). Hanging it behind the kids needs the people cut-out; placing it in front does not.
+- **Options:**
+  - **A. Behind the kids, like a banner on the wall, with the top edge as fallback.** Pros: looks like a real party backdrop. Cons: depends on the cut-out working on the NUC.
+  - **B. Always along the top edge, in front.** Pros: certain to work, no extra computing. Cons: looks like a frame, and can cover a tall adult's head.
+- **Recommendation:** A. The top-edge version gets built first either way, so nothing is lost if the cut-out fails.
+- **Status:** ✅ approved — A (2026-12-30, D29), then replaced by omar the same day with a picture frame (D33)
+
+### Q15. Which 4 full backgrounds?
+
+- **Background:** You asked for cartoony scenes in the style of the two costume families. I would draw original scenes rather than copy places from the shows, because the repo is public and the photos go to other families.
+- **Options:**
+  - **A. Two for the pups, two for the heroes:** a sunny garden with a big tree and party tables; a beach with sandcastles; a night city seen from a rooftop; a space base with planets. Pros: matches both costume pages, four clearly different looks. Cons: none are places the kids know by name.
+  - **B. Your own list of 4 themes.** Pros: fits Antonio and Alex's tastes. Cons: needs your input by January 10.
+- **Recommendation:** A.
+- **Status:** ✅ approved — A (the four suggested scenes) (2026-12-30, recorded as D30)
+
+### Q16. What stops a card from firing by accident?
+
+- **Background:** Kids will grab the cards, and a card left on a table in view would keep triggering. Keys already ignore commands that make no sense at that moment (`WHEN` in `frontend/display/keymap.js`).
+- **Options:**
+  - **A. Hold for 1 second while a ring fills, then the card must leave the picture before it works again.** During a countdown or a game only the stop card works. Pros: simple, visible, one card is enough. Cons: a determined kid can still trigger commands.
+  - **B. The same, plus a grown-up "unlock" card shown first.** Pros: kids can't run the show. Cons: two cards for every command.
+- **Recommendation:** A, with the cards kept by a grown-up. The birthday animation stays on key B only, so nobody spoils it.
+- **Status:** ✅ approved — A (hold for 1 second, no unlock card) (2026-12-30, recorded as D31)
+
+### Q17. Which keys do the new commands get?
+
+- **Background:** C, B, P, J, F, H, Esc, R, Space, the arrows, Page Up/Down and the numbers are taken. Per-game keys and background keys are new.
+- **Options:**
+  - **A. `G` balloons (globos), `O` poses, `E` stars (estrellas), `L` birthday sign (letrero), `N` next background (off, then scenes 1 to 4).** J still goes to the next game. Pros: nothing you know changes. Cons: reaching scene 4 takes four presses of N.
+  - **B. Your own mapping.**
+- **Recommendation:** A.
+- **Status:** ✅ approved — A (G, O, E, L, N) (2026-12-30, recorded as D32)
+
+### Q18. Which birthday picture frame is used at the party?
+
+- **Background:** D33 has three frames (`frontend/display/frames/`). One is set in `frontend/display/show/party.json` (`frame`), today `puppies`.
+- **Options:**
+  - **A. Puppies.** Pros: soft colours, the widest open middle, two dogs in party hats. Cons: leaves out the superhero half of the costumes.
+  - **B. Superhero kids.** Pros: comic look, matches the hero costumes. Cons: busiest border, zigzag edge is stronger next to faces.
+  - **C. Cake and sweets.** Pros: birthday first, fits every costume. Cons: no characters.
+- **Recommendation:** A. All three are close; changing later is one word in `party.json`.
+- **Status:** ✅ approved — all three, switchable while the game runs (omar's own answer, 2026-12-30, recorded as D34)

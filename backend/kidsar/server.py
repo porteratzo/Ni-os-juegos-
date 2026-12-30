@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .art_pack import read_installed
 from .capture.redis_camera import RedisCamera
 from .capture.synthetic import SyntheticCamera
 from .capture.video_file import VideoFile
@@ -19,6 +20,7 @@ from .config import Settings
 from .photos import MAX_BYTES, PhotoStore, qr_svg
 from .pipeline import Pipeline
 from .sharing import build_uploader, parse_modes
+from .tags.cards import build_reader
 from .tags.floor import CalibrationError, FloorCalibration, calibrate
 from .timing import PoseScheduler
 from .tracking.reid import ReId
@@ -69,7 +71,9 @@ def build_pipeline(s: Settings) -> Pipeline:
     # Rate limiting only pays off for the real model; fake/no pose stays on every frame.
     scheduler = PoseScheduler(s.pose_fps, s.pose_glide) if pose_name == "yolo" else None
     reid = ReId(ttl_s=s.reid_ttl_s) if tracker is not None and s.reid_ttl_s > 0 else None
-    return Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler, reid=reid)
+    pipe = Pipeline(source, pose, s.jpeg_quality, s.stale_after_s, tracker=tracker, scheduler=scheduler, reid=reid)
+    pipe.cards = build_reader(pipe.latest_image, s.card_fps)
+    return pipe
 
 
 def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline] = None,
@@ -205,8 +209,13 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
                     out[d.name] = files
         return {"art": out}
 
-    if PRIVATE_ART.is_dir():
-        app.mount("/private-art", StaticFiles(directory=PRIVATE_ART), name="private-art")
+    @app.get("/api/art-pack")
+    def art_pack() -> dict:
+        """Costumes, frames and backgrounds added with scripts/import_art.py (D35)."""
+        return read_installed(PRIVATE_ART)
+
+    # check_dir=False: the folder may appear later (first import), without a restart.
+    app.mount("/private-art", StaticFiles(directory=PRIVATE_ART, check_dir=False), name="private-art")
     if FRONTEND.exists():
         app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
     return app

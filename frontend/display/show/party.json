@@ -1,7 +1,26 @@
 {
   "title": "¡Feliz cumpleaños",
-  "names": ["Antonio", "Alex"],
+  "names": [
+    "Antonio",
+    "Alex"
+  ],
   "countdown_s": 3,
   "animation_s": 6,
-  "photo_at_s": 5
+  "photo_at_s": 5,
+  "card_photo_countdown_s": 5,
+  "random_costumes": [
+    "celeste",
+    "coral",
+    "nube",
+    "canela",
+    "lila",
+    "pecas",
+    "saltarin",
+    "robotin",
+    "capitan-sol",
+    "gigante-roca",
+    "guerrero-trueno",
+    "jaguar"
+  ],
+  "frame": "puppies"
 }

@@ -7,6 +7,20 @@ export async function loadEffectIndex() {
   return (await (await fetch(ROOT + "index.json")).json()).effects;
 }
 
+/** Costumes, frames and backgrounds imported with scripts/import_art.py (D35); empty lists if none. */
+export async function loadArtPack() {
+  const none = { costumes: [], frames: [], backgrounds: [] };
+  return fetch("/api/art-pack").then((r) => (r.ok ? r.json() : none)).then((j) => ({ ...none, ...j })).catch(() => none);
+}
+
+/** Costume order with the imported ones right after the party costumes, so they get the next floor
+ *  pages and the number keys of the party costumes do not move. */
+export function withPack(names, party, pack) {
+  const extra = pack.costumes.map((c) => c.id).filter((id) => !names.includes(id));
+  const at = Math.max(...party.map((n) => names.indexOf(n))) + 1;
+  return [...names.slice(0, at), ...extra, ...names.slice(at)];
+}
+
 let privateArt = null; // costume -> file names with a private replacement (assets/private, D12)
 async function privateFiles(name) {
   if (!privateArt) {

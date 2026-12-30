@@ -12,9 +12,14 @@ export const KEYMAP = {
   birthday: ["b"],              // B(irthday): countdown, animation, photo, QR
   photo: ["p"],                 // P(hoto) any time: 3-2-1, photo, QR (D23)
   games: ["j"],                 // J(uego): next game, balloons -> poses -> stars (D24)
+  balloons: ["g"],              // G(lobos): one key per game (D32)
+  poses: ["o"],                 // (p)O(ses)
+  stars: ["e"],                 // E(strellas)
+  frame: ["l"],                 // birthday picture frame on / off (D33, D34)
+  background: ["n"],            // N(ext) background: off, then each picture frame (D34); the full scenes join later (D30)
   calibrate: ["f"],             // F(loor): calibrate with the 4 floor tags (D14)
   cancel: ["Escape"],           // back to the live picture
-  help: ["h", "?"],             // show this list on the TV for a few seconds
+  help: ["h", "?"],             // show every command on the TV until pressed again
 };
 
 /** Show modes (show.js) in which each action does something. Anything else falls through to the
@@ -26,8 +31,16 @@ export const WHEN = {
   photo: ["live"],
   calibrate: ["live"],
   games: ["live", "result", "game"],
+  balloons: ["live", "result", "game"],
+  poses: ["live", "result", "game"],
+  stars: ["live", "result", "game"],
+  frame: ["live", "result"],
+  background: ["live", "result"],
+  puppies: ["live", "result"],  // the three picture frames have a card each, no key of their own
+  heroes: ["live", "result"],
+  cake: ["live", "result"],
   cancel: ["pick", "birthday", "photo", "result", "game"],
-  help: ["live", "result", "pick"],
+  help: ["live", "pick", "birthday", "photo", "result", "game"],
 };
 
 /** What the help overlay says for each action (Spanish, for the grown-up at the keyboard). */
@@ -37,10 +50,23 @@ export const LABELS = {
   birthday: "¡Cumpleaños! (cuenta atrás + foto)",
   photo: "Foto (cuenta atrás 3-2-1)",
   games: "Juegos (siguiente juego)",
+  balloons: "Juego: globos",
+  poses: "Juego: poses",
+  stars: "Juego: estrellas",
+  frame: "Marco de cumpleaños sí / no",
+  background: "Fondo siguiente: perritos, superhéroes, pastel, nada",
   calibrate: "Calibrar el suelo",
   cancel: "Volver",
-  help: "Ayuda",
+  help: "Mostrar / quitar esta lista",
 };
+
+/** Costume keys, for the help list (handled in costumes.js). */
+export const COSTUME_HELP = [
+  "R  Disfraz al azar para cada uno",
+  "1-9  El mismo disfraz para todos",
+  "← / →  Disfraz anterior / siguiente para todos",
+  "0  Sin disfraz",
+];
 
 const COSTUME_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "ArrowLeft", "ArrowRight",
   " ", "PageUp", "PageDown", "r"];
@@ -69,12 +95,13 @@ export function costumeClashes(keymap = KEYMAP, when = WHEN) {
   return out;
 }
 
-/** Lines for the on-screen help: "C  Elegir disfraz en el suelo". Only actions that are wired. */
-export function helpLines(keymap = KEYMAP, available = Object.keys(keymap)) {
+/** Lines for the on-screen help: "C  Elegir disfraz en el suelo". Only actions that are wired. Actions
+ *  in `cards` also have a printed card and are marked with ▣. */
+export function helpLines(keymap = KEYMAP, available = Object.keys(keymap), cards = []) {
   const name = (k) => ({ " ": "Espacio", Escape: "Esc" }[k] || (k.length === 1 ? k.toUpperCase() : k));
   return Object.entries(keymap)
     .filter(([a]) => available.includes(a))
-    .map(([a, keys]) => `${keys.map(name).join(" / ")}  ${LABELS[a] || a}`);
+    .map(([a, keys]) => `${keys.map(name).join(" / ")}  ${LABELS[a] || a}${cards.includes(a) ? "  ▣" : ""}`);
 }
 
 /**

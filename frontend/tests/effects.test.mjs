@@ -46,3 +46,10 @@ test("a private manifest.json replaces the costume layout (so private art can ad
   assert.equal(manifestUrl("celeste", ["manifest.json", "paw.png"]), "/private-art/celeste/manifest.json");
   assert.equal(manifestUrl("celeste", ["ears.png"]), "/static/effects/celeste/manifest.json");
 });
+
+test("imported costumes come right after the party costumes; number keys and order of the rest stay (D35)", async () => {
+  const { withPack } = await import("../shared/effects.js");
+  const pack = { costumes: [{ id: "dragon", name: "Dragón" }, { id: "a", name: "clash" }] };
+  assert.deepEqual(withPack(["a", "b", "mago"], ["a", "b"], pack), ["a", "b", "dragon", "mago"]);
+  assert.deepEqual(withPack(["a", "b", "mago"], ["a", "b"], { costumes: [] }), ["a", "b", "mago"]);
+});

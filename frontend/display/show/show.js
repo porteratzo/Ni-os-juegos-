@@ -23,14 +23,18 @@ const RESULT_SECONDS = { ready: 20, saved: 4, failed: 4 };
  * @param {() => Promise<object>} o.snapshot  takes the photo; resolves to {id, status, url}
  * @param {(id: string) => Promise<object>} [o.waitForLink]   resolves to the final photo status
  * @param {(go: boolean) => void} [o.beep]
+ * @param {() => boolean} [o.framed]   is a picture frame on? It then carries the names in the birthday photo
  */
-export function createShow({ party, names, thumbs = () => new Map(), onAssign, snapshot, waitForLink, beep = () => {} }) {
+export function createShow({ party, names, thumbs = () => new Map(), onAssign, snapshot, waitForLink, beep = () => {}, framed = () => true }) {
   let mode = "live";
   let start = 0, page = 0, lastNumber = -1;
   let plan = null, photoTaken = false, photo = null, resultUntil = 0, flashAt = -1, photoMode = null;
   let occupied = new Map();
+  let photoCd = 3; // countdown of the current photo
   const text = birthdayText(party);
   const cd = party.countdown_s ?? 3, anim = party.animation_s ?? 6, photoAt = party.photo_at_s ?? anim - 1;
+  let shooting = false; // this frame is the photo (snap() only)
+  let now = 0;
   let pending = null; // set by startX(), turned into a start time on the next update()
 
   function tickBeep(st) {
@@ -46,19 +50,25 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
     get photo() { return photo; },
     pick(p = page) { pending = { mode: "pick", page: p }; },
     birthday() { pending = { mode: "birthday" }; },
-    /** Photo any time (D23): countdown, then a photo of the live picture, then the result. */
-    snap() { pending = { mode: "photo" }; },
+    /** True while a photo is being framed or taken: the whole countdown of snap(), and the end of the
+     *  birthday animation, once its title has made room (birthday.js titlePlacement). */
+    get photoMoment() { return mode === "photo" || shooting || (mode === "birthday" && now - start - cd >= photoAt - 0.5); },
+    /** Photo any time (D23): countdown, then a photo of the live picture, then the result. A card asks
+     *  for a longer countdown, so whoever holds it can join the picture. */
+    snap(seconds = cd) { pending = { mode: "photo", seconds }; },
     nextPage() { page = pageNames(names, page + 1).page; },
     cancel() { mode = "live"; pending = null; },
 
     /** Advance to time t (seconds). people are in screen coordinates. Returns true when the frame
      *  that is about to be drawn should be photographed (call snapshot after drawing it). */
     update(t, people, header, mirror) {
+      shooting = false;
+      now = t;
       if (pending) {
         mode = pending.mode; start = t; lastNumber = -1;
         if (mode === "pick") page = pageNames(names, pending.page).page;
         if (mode === "birthday") { plan = makeBirthday(anim, 7, photoAt); photoTaken = false; photo = null; flashAt = -1; }
-        if (mode === "photo") { photoTaken = false; photo = null; flashAt = -1; }
+        if (mode === "photo") { photoCd = pending.seconds; photoTaken = false; photo = null; flashAt = -1; }
         if (mode === "photo" || mode === "birthday") photoMode = mode;
         pending = null;
       }
@@ -91,10 +101,11 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
         return false;
       }
       if (mode === "photo") {
-        const st = countdownState(cd, start, t);
+        const st = countdownState(photoCd, start, t);
         if (!st.done) { tickBeep(st); return false; }
         if (!photoTaken) {
           photoTaken = true;
+          shooting = true;
           flashAt = t;
           beep(true);
           mode = "result";
@@ -117,7 +128,7 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
       }
       const keep = RESULT_SECONDS[photo.status] ?? 4;
       // Birthday: shown from the end of the animation. Photo key: from when the photo was taken.
-      resultUntil = Math.max(t, start + cd + (plan && photoMode !== "photo" ? anim : 0)) + keep;
+      resultUntil = Math.max(t, photoMode === "photo" ? start + photoCd : start + cd + anim) + keep;
       return photo;
     },
 
@@ -133,11 +144,11 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
      *  never ends up in the photo itself.) */
     drawOver(ctx, W, H, t) {
       if (mode === "pick") drawCountdown(ctx, W, H, countdownState(PICK_SECONDS, start, t), { y: 0.3 });
-      if (mode === "photo") drawCountdown(ctx, W, H, countdownState(cd, start, t));
+      if (mode === "photo") drawCountdown(ctx, W, H, countdownState(photoCd, start, t));
       if (mode === "birthday") {
         const st = countdownState(cd, start, t);
         if (!st.done) drawCountdown(ctx, W, H, st);
-        else drawBirthday(ctx, W, H, plan, t - start - cd, text);
+        else drawBirthday(ctx, W, H, plan, t - start - cd, text, framed());
       }
     },
 

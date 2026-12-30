@@ -21,8 +21,9 @@ CI (`.github/workflows/tests.yml`) runs both suites on every pull request and on
 
 Five placeholder costumes: Gorra roja, Superhéroe (cape + mask), Mago, Rey y reina, Gatito.
 On the TV page: **1-5** pick a costume, **→ / Space / PageDown** next, **← / PageUp** previous,
-**R** random, **0** no costume. A presenter clicker works as a remote. The choice is remembered
-across reloads; `?effect=mago` forces one. How to add one: [docs/ADDING_A_COSTUME.md](docs/ADDING_A_COSTUME.md).
+**R** a new random costume for each person, **0** no costume. A presenter clicker works as a remote.
+At start everyone in view gets a random costume, each one different while there are enough (the 12
+party costumes, `random_costumes` in `party.json`); `?effect=mago` starts everyone on one instead. How to add one: [docs/ADDING_A_COSTUME.md](docs/ADDING_A_COSTUME.md).
 
 ### With the real camera (M1a)
 
@@ -60,17 +61,36 @@ and `source=video` use it automatically.
 ### Party show: floor costume picker, birthday animation, photo (M5-M7)
 
 Keys (D19, on by default; `?keys=off` turns them off): `C` floor costume pick (`Space` flips the page
-while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `F` calibrate the floor,
-`Esc` back, `H` shows the list on the TV. Keys live in one table, `frontend/display/keymap.js`. Also
+while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `G` balloons, `O` poses, `E` stars, `N` next picture frame, `L` frame off / on,
+`F` calibrate the floor, `Esc` back, `H` shows every command on the TV until pressed again. Keys live in one table, `frontend/display/keymap.js`. Also
 `?demo=pick`, `?demo=birthday` or `?demo=photo`, or `kidsar.show.pick()` etc. in the browser console.
 
 - **Floor costume picker:** a 5-second countdown with 6 costume tiles on the floor; each kid gets the
   tile they stand on. A keyboard costume change dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
+- **Birthday picture frames** (D33, D34): `puppies`, `heroes`, `cake`. `N` goes through them and then off, `L`
+  turns the current one off and on, and each has its own card (show it again to turn it off). Photos show
+  whatever is on. The game starts with `frame` in `party.json` (or `off`); `?frame=heroes` tries another. The
+  ribbon says the birthday title and names, or `frame_text` if set. Art: `python scripts/make_party_art.py`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
   They go to Google Drive with a QR on the TV (D17, `KIDSAR_PHOTO_SHARE=drive` on the NUC) once
   the one-time sign-in is done; redo it the week before the party. No Wi-Fi downloads (D18). Setup: `docs/PHOTO_SHARING.md`.
+
+### More art
+
+`python scripts/import_art.py party-pack.zip` checks and imports extra costumes, picture frames and backgrounds.
+Layout and rules: `docs/ART_PACK.md`.
+
+### Command cards (D28, D31)
+
+```bash
+python scripts/print_cards.py        # command_cards.pdf: one A4 page per card, print at 100%, matte paper
+```
+
+Hold a card up for 1 second: a ring fills on the TV and the command starts (costumes, photo, stop, one per
+game, one per picture frame). It must leave the picture before it works again, and only the stop card works during
+a countdown or a game. The costume card shows the pups page first and the other page the next time. The photo card counts down 5 s. `KIDSAR_CARD_FPS=0` turns card reading off. Needs OpenCV, like the floor tags.
 
 ### Games (M9 prototype)
 
