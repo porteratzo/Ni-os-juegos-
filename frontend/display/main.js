@@ -1,11 +1,11 @@
 import { decodeMessage } from "/static/shared/protocol.js";
-import { loadEffect, loadEffectIndex } from "/static/shared/effects.js";
+import { loadArtPack, loadEffect, loadEffectIndex, withPack } from "/static/shared/effects.js";
 import { createCostumePicker } from "/static/display/costumes.js";
 import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
-import { FRAMES, FRAME_LABELS, createFrameChoice, frameName, frameText, frameVisible, loadFrame } from "/static/display/show/frame.js";
+import { FRAMES, FRAME_LABELS, createFrameChoice, frameName, frameText, frameVisible, loadFrame, packFrames } from "/static/display/show/frame.js";
 import { cardAllowed, createCardTrigger, drawCardRing } from "/static/display/cards.js";
 import { createRandomDresser } from "/static/display/random-costumes.js";
 import { COSTUME_HELP, WHEN, createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
@@ -58,8 +58,10 @@ const loadCached = (name) => {
 const loadedNow = new Map(); // name -> effect, filled as loads finish (the draw loop cannot await)
 let allLoaded = null; // Set of loaded names once every load has finished or failed
 
-Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r) => r.json())])
-  .then(([names, party]) => {
+Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r) => r.json()), loadArtPack()])
+  .then(([index, party, pack]) => {
+    // Art imported with scripts/import_art.py (D35) joins the costumes and the frames.
+    const names = withPack(index, party.random_costumes, pack);
     Promise.allSettled(names.map((n) => loadCached(n).then((e) => loadedNow.set(n, e)))).then(() => (allLoaded = new Set(loadedNow.keys())));
     show = createShow({
       party,
@@ -77,11 +79,14 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       beep,
       framed: () => Boolean(frameNow()),
     });
-    frames = createFrameChoice(frameName(params.get("frame") || party.frame));
-    for (const n of FRAMES) loadFrame(n, frameText(party)).then((f) => { frameArt.set(n, f); lastRender = 0; })
-      .catch((e) => console.error(`picture frame ${n} failed to load`, e));
-    const frameChanged = (name) => { lastRender = 0; showText(FRAME_LABELS[name] || "Sin marco", 1500); };
-    dresser = createRandomDresser({ names: party.random_costumes.filter((n) => names.includes(n)) });
+    const allFrames = [...FRAMES.map((id) => ({ id })), ...packFrames(pack)];
+    const frameIds = allFrames.map((f) => f.id);
+    frames = createFrameChoice(frameName(params.get("frame") || party.frame, frameIds), frameIds);
+    for (const { id, url } of allFrames) loadFrame(id, frameText(party), url).then((f) => { frameArt.set(id, f); lastRender = 0; })
+      .catch((e) => console.error(`picture frame ${id} failed to load`, e));
+    const frameLabels = { ...FRAME_LABELS, ...Object.fromEntries(pack.frames.map((f) => [f.id, `Marco: ${f.name}`])) };
+    const frameChanged = (name) => { lastRender = 0; showText(frameLabels[name] || "Sin marco", 1500); };
+    dresser = createRandomDresser({ names: [...party.random_costumes, ...pack.costumes.map((c) => c.id)].filter((n) => names.includes(n)) });
     // Show keys (D19, keymap.js); ?keys=off turns them off.
     let lastGame = null;
     const showActions = {

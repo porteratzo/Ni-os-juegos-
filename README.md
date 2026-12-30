@@ -77,6 +77,11 @@ while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `
   They go to Google Drive with a QR on the TV (D17, `KIDSAR_PHOTO_SHARE=drive` on the NUC) once
   the one-time sign-in is done; redo it the week before the party. No Wi-Fi downloads (D18). Setup: `docs/PHOTO_SHARING.md`.
 
+### More art
+
+`python scripts/import_art.py party-pack.zip` checks and imports extra costumes, picture frames and backgrounds.
+Layout and rules: `docs/ART_PACK.md`.
+
 ### Command cards (D28, D31)
 
 ```bash

@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .art_pack import read_installed
 from .capture.redis_camera import RedisCamera
 from .capture.synthetic import SyntheticCamera
 from .capture.video_file import VideoFile
@@ -208,8 +209,13 @@ def create_app(settings: Optional[Settings] = None, pipeline: Optional[Pipeline]
                     out[d.name] = files
         return {"art": out}
 
-    if PRIVATE_ART.is_dir():
-        app.mount("/private-art", StaticFiles(directory=PRIVATE_ART), name="private-art")
+    @app.get("/api/art-pack")
+    def art_pack() -> dict:
+        """Costumes, frames and backgrounds added with scripts/import_art.py (D35)."""
+        return read_installed(PRIVATE_ART)
+
+    # check_dir=False: the folder may appear later (first import), without a restart.
+    app.mount("/private-art", StaticFiles(directory=PRIVATE_ART, check_dir=False), name="private-art")
     if FRONTEND.exists():
         app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
     return app
