@@ -61,7 +61,7 @@ and `source=video` use it automatically.
 ### Party show: floor costume picker, birthday animation, photo (M5-M7)
 
 Keys (D19, on by default; `?keys=off` turns them off): `C` floor costume pick (`Space` flips the page
-while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `G` balloons, `O` poses, `E` stars, `L` birthday picture frame,
+while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `G` balloons, `O` poses, `E` stars, `N` next picture frame, `L` frame off / on,
 `F` calibrate the floor, `Esc` back, `H` shows every command on the TV until pressed again. Keys live in one table, `frontend/display/keymap.js`. Also
 `?demo=pick`, `?demo=birthday` or `?demo=photo`, or `kidsar.show.pick()` etc. in the browser console.
 
@@ -69,8 +69,9 @@ while it runs), `B` birthday, `P` photo with a 3-2-1 countdown, `J` next game, `
   tile they stand on. A keyboard costume change dresses everyone the same again.
 - **Birthday:** countdown 3-2-1, "¡Feliz cumpleaños Antonio y Alex!" with confetti, balloons and
   fireworks, and a photo 5 s in. Text and timings: `frontend/display/show/party.json`.
-- **Birthday picture frame** (D33): `L` shows it around the live picture, and every photo has it. Three
-  designs: `puppies`, `heroes`, `cake`. Choose with `frame` in `party.json`, preview with `?frame=heroes`. The
+- **Birthday picture frames** (D33, D34): `puppies`, `heroes`, `cake`. `N` goes through them and then off, `L`
+  turns the current one off and on, and each has its own card (show it again to turn it off). Photos show
+  whatever is on. The game starts with `frame` in `party.json` (or `off`); `?frame=heroes` tries another. The
   ribbon says the birthday title and names, or `frame_text` if set. Art: `python scripts/make_party_art.py`.
 - **Photos** are saved on the NUC in `KIDSAR_PHOTO_DIR` (default `~/.local/share/kidsar/photos`).
   They go to Google Drive with a QR on the TV (D17, `KIDSAR_PHOTO_SHARE=drive` on the NUC) once
@@ -83,7 +84,7 @@ python scripts/print_cards.py        # command_cards.pdf: one A4 page per card, 
 ```
 
 Hold a card up for 1 second: a ring fills on the TV and the command starts (costumes, photo, stop, one per
-game, picture frame). It must leave the picture before it works again, and only the stop card works during
+game, one per picture frame). It must leave the picture before it works again, and only the stop card works during
 a countdown or a game. The costume card shows the pups page first and the other page the next time. The photo card counts down 5 s. `KIDSAR_CARD_FPS=0` turns card reading off. Needs OpenCV, like the floor tags.
 
 ### Games (M9 prototype)

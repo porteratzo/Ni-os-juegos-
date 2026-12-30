@@ -1,6 +1,7 @@
 // The birthday picture frame (D33): a themed border around the whole screen with an open middle, and the
 // names on its ribbon. It is drawn in front of the video, so it needs no people cut-out.
-// Art: frontend/display/frames/*.svg (scripts/make_party_art.py). Which one and the text: party.json.
+// Art: frontend/display/frames/*.svg (scripts/make_party_art.py). The one shown at start and the text:
+// party.json. All three can be switched while the game runs, by key or by card (D34).
 import { birthdayText } from "./birthday.js";
 
 export const FRAMES = ["puppies", "heroes", "cake"];
@@ -12,17 +13,36 @@ export function frameText(party) {
   return `${line1} ${line2}`;
 }
 
-/** The frame to use: the wanted one, or the first one if the name is unknown. */
+/** What the TV says when the background changes. */
+export const FRAME_LABELS = { puppies: "Marco: perritos", heroes: "Marco: superhéroes", cake: "Marco: pastel" };
+
+/** The frame to start with: the wanted one, null for "off", or the first one if the name is unknown. */
 export function frameName(wanted) {
+  if (wanted === "off") return null;
   if (FRAMES.includes(wanted)) return wanted;
   if (wanted) console.warn(`unknown frame "${wanted}", using ${FRAMES[0]}; try ${FRAMES.join(", ")}`);
   return FRAMES[0];
 }
 
-/** Is the frame on screen? Always in a photo; otherwise when switched on, except where it would cover
- *  the floor tiles of the costume pick or a game. */
+/** The background in use: a frame name, or null for none (D34). The full scenes join this list later (D30). */
+export function createFrameChoice(start) {
+  let current = start, last = start || FRAMES[0];
+  const set = (name) => { current = name; if (name) last = name; return name; };
+  return {
+    get current() { return current; },
+    /** Key N: off, then each frame in turn, then off again. */
+    next() { return set([null, ...FRAMES][([null, ...FRAMES].indexOf(current) + 1) % (FRAMES.length + 1)]); },
+    /** Key L: off, or back to the last frame used. */
+    toggle() { return set(current ? null : last); },
+    /** A card: that frame, or off if it is already on. */
+    card(name) { return set(current === name ? null : name); },
+  };
+}
+
+/** Is the chosen frame on screen? In every photo and in the live view, but not where it would cover the
+ *  floor tiles of the costume pick or a game. */
 export function frameVisible({ on, mode, photoMoment }) {
-  return photoMoment || (on && (mode === "live" || mode === "result"));
+  return on && (photoMoment || mode === "live" || mode === "result");
 }
 
 /** Middle of the ribbon, as fractions of the screen: y and slope at x (same curve as ribbon() in

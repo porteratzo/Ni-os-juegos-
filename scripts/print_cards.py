@@ -25,7 +25,8 @@ DPI = 150
 A4_CM = (21.0, 29.7)
 INK = "#12203a"
 LABELS = {"pick": "DISFRACES", "photo": "FOTO", "cancel": "PARAR",
-          "balloons": "GLOBOS", "poses": "POSES", "stars": "ESTRELLAS", "frame": "MARCO"}
+          "balloons": "GLOBOS", "poses": "POSES", "stars": "ESTRELLAS", 
+          "puppies": "MARCO PERRITOS", "heroes": "MARCO HÉROES", "cake": "MARCO PASTEL"}
 
 
 def cm(v: float) -> int:
@@ -35,6 +36,43 @@ def cm(v: float) -> int:
 def star(cx: float, cy: float, r: float) -> list[tuple[float, float]]:
     return [(cx + (r if i % 2 == 0 else r * 0.45) * math.sin(i * math.pi / 5),
              cy - (r if i % 2 == 0 else r * 0.45) * math.cos(i * math.pi / 5)) for i in range(10)]
+
+
+def frame_icon(d: ImageDraw.ImageDraw, name: str, k: float) -> None:
+    """A wavy picture frame in the colours of that frame, with a puppy, a mask or a cake inside."""
+    colours = {"puppies": ("#5fcfa8", "#ff8c42"), "heroes": ("#8b5cf6", "#ffc93c"), "cake": ("#ff9ec4", "#fff3dc")}[name]
+
+    def p(*v):
+        return [x * k for x in v]
+
+    for i in range(24):
+        t = i * math.pi / 12
+        x, y = 50 + 41 * max(-1, min(1, 1.3 * math.cos(t))), 50 + 37 * max(-1, min(1, 1.3 * math.sin(t)))
+        d.ellipse(p(x - 8, y - 8, x + 8, y + 8), fill=colours[i % 2], outline=INK, width=int(1.5 * k))
+    d.rounded_rectangle(p(11, 15, 89, 85), 12 * k, fill="white", outline=INK, width=int(3 * k))
+    w = int(2.5 * k)
+    if name == "puppies":
+        d.ellipse(p(30, 27, 70, 73), fill="#c98a4b", outline=INK, width=w)
+        d.ellipse(p(22, 32, 37, 66), fill="#7a4a24", outline=INK, width=w)
+        d.ellipse(p(63, 32, 78, 66), fill="#7a4a24", outline=INK, width=w)
+        d.ellipse(p(38, 50, 62, 72), fill="#fff3dc")
+        d.ellipse(p(41, 41, 46, 48), fill=INK)
+        d.ellipse(p(54, 41, 59, 48), fill=INK)
+        d.ellipse(p(45, 51, 55, 59), fill=INK)
+        d.arc(p(43, 55, 57, 67), 20, 160, fill=INK, width=w)
+    elif name == "heroes":
+        for x in (20, 48):  # goggle mask
+            d.ellipse(p(x, 34, x + 32, 66), fill="#1fa79a", outline=INK, width=w)
+        d.rectangle(p(42, 40, 58, 60), fill="#1fa79a")
+        for x in (29, 57):
+            d.ellipse(p(x, 42, x + 14, 58), fill="white", outline=INK, width=w)
+            d.ellipse(p(x + 5, 47, x + 10, 54), fill=INK)
+    else:
+        for x in (39, 50, 61):
+            d.rectangle(p(x - 2, 32, x + 2, 46), fill="#4cc9f0", outline=INK, width=int(k))
+            d.ellipse(p(x - 3, 23, x + 3, 32), fill="#ffb703")
+        d.rectangle(p(28, 46, 72, 74), fill="#ff9ec4", outline=INK, width=w)
+        d.rectangle(p(28, 46, 72, 54), fill="white", outline=INK, width=w)
 
 
 def draw_icon(name: str, size: int) -> Image.Image:
@@ -73,15 +111,8 @@ def draw_icon(name: str, size: int) -> Image.Image:
         line(30, 95, 50, 63, 70, 95)
     elif name == "stars":
         d.polygon([(x * k, y * k) for x, y in star(50, 53, 48)], fill="#ffb703")
-    elif name == "frame":  # a wavy picture frame with a smile inside
-        for i in range(24):
-            t = i * math.pi / 12
-            x, y = 50 + 41 * max(-1, min(1, 1.3 * math.cos(t))), 50 + 33 * max(-1, min(1, 1.3 * math.sin(t)))
-            d.ellipse(p(x - 9, y - 9, x + 9, y + 9), fill=("#ff5d7a", "#ffc93c", "#2ec4b6", "#a06cff")[i % 4])
-        d.rounded_rectangle(p(13, 20, 87, 80), 14 * k, fill="white", outline=INK, width=int(4 * k))
-        d.ellipse(p(36, 38, 43, 47), fill=INK)
-        d.ellipse(p(57, 38, 64, 47), fill=INK)
-        d.arc(p(33, 34, 67, 68), 25, 155, fill=INK, width=int(5 * k))
+    elif name in ("puppies", "heroes", "cake"):  # the picture frame itself, small, with its theme inside
+        frame_icon(d, name, k)
     else:
         raise ValueError(f"no picture for card {name!r}")
     return im

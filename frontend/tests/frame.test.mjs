@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { FRAMES, frameName, frameText, frameVisible, ribbonAt } from "../display/show/frame.js";
+import { FRAMES, FRAME_LABELS, createFrameChoice, frameName, frameText, frameVisible, ribbonAt } from "../display/show/frame.js";
 
 const party = JSON.parse(readFileSync(new URL("../display/show/party.json", import.meta.url)));
 
@@ -15,10 +15,31 @@ test("every frame has its art, and party.json picks one of them", () => {
   assert.ok(FRAMES.includes(party.frame));
   assert.equal(frameName("heroes"), "heroes");
   assert.equal(frameName(undefined), FRAMES[0]);
+  assert.equal(frameName("off"), null);
+  for (const f of FRAMES) assert.ok(FRAME_LABELS[f], f);
 });
 
-test("always in a photo; otherwise when on, but never over the floor pick or a game", () => {
-  for (const mode of ["live", "result", "photo", "birthday"]) assert.equal(frameVisible({ on: false, mode, photoMoment: true }), true);
+test("N goes through the three frames and off; L turns the last one off and on again", () => {
+  const c = createFrameChoice("puppies");
+  assert.deepEqual([c.next(), c.next(), c.next(), c.next()], ["heroes", "cake", null, "puppies"]);
+  c.next();
+  assert.deepEqual([c.toggle(), c.toggle()], [null, "heroes"]);
+  assert.equal(createFrameChoice(null).toggle(), "puppies");
+});
+
+test("a card puts its frame on, and showing it again takes it off", () => {
+  const c = createFrameChoice("puppies");
+  assert.equal(c.card("cake"), "cake");
+  assert.equal(c.card("heroes"), "heroes");
+  assert.equal(c.card("heroes"), null);
+  assert.equal(c.toggle(), "heroes");
+});
+
+test("when off, there is no frame in photos either; when on, never over the floor pick or a game", () => {
+  for (const mode of ["live", "result", "photo", "birthday"]) {
+    assert.equal(frameVisible({ on: true, mode, photoMoment: true }), true);
+    assert.equal(frameVisible({ on: false, mode, photoMoment: true }), false);
+  }
   assert.equal(frameVisible({ on: false, mode: "live", photoMoment: false }), false);
   assert.equal(frameVisible({ on: true, mode: "live", photoMoment: false }), true);
   for (const mode of ["pick", "birthday", "game"]) assert.equal(frameVisible({ on: true, mode, photoMoment: false }), false, mode);

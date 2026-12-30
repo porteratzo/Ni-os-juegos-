@@ -30,8 +30,10 @@ CARDS = {
     33: "balloons",
     34: "poses",
     35: "stars",
-    36: "frame",
+    36: "puppies",  # the three birthday picture frames, 36, 41 and 42 (D34)
     # 37-40 are kept for the 4 full backgrounds (D30).
+    41: "heroes",
+    42: "cake",
 }
 
 # A missed read or two (blur, a finger on the tag) must not look like the card went away.

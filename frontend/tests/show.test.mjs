@@ -130,6 +130,8 @@ test("title shrinks away before the photo (the frame has the names) and balloons
   const before = titlePlacement(3, 5), at = titlePlacement(5, 5);
   assert.ok(Math.abs(before.y - 0.2) < 1e-9);
   assert.ok(before.k > 0.9 && at.k < 1e-9);
+  const off = titlePlacement(5, 5, false); // no frame: the names stay, as a small banner at the top
+  assert.ok(off.y < 0.08 && off.k > 0.4 && off.k < 0.6);
   for (const b of makeBirthday(6, 7, 5).balloons) assert.ok(b.x < 0.22 || b.x > 0.78, `balloon at ${b.x}`);
 });
 

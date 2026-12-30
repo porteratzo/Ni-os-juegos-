@@ -5,7 +5,7 @@ import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
-import { frameName, frameText, frameVisible, loadFrame } from "/static/display/show/frame.js";
+import { FRAMES, FRAME_LABELS, createFrameChoice, frameName, frameText, frameVisible, loadFrame } from "/static/display/show/frame.js";
 import { cardAllowed, createCardTrigger, drawCardRing } from "/static/display/cards.js";
 import { createRandomDresser } from "/static/display/random-costumes.js";
 import { COSTUME_HELP, WHEN, createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
@@ -27,7 +27,9 @@ let effect = null; // the active costume; null = none
 const perKid = new Map(); // kid id -> their own costume, random or picked on the floor (overrides `effect`)
 let dresser = null; // random costumes for people who have none (random-costumes.js)
 let cardTrigger = null; // command cards (cards.js)
-const frame = { on: false, art: null }; // birthday picture frame (show/frame.js)
+let frames = null; // which birthday picture frame is on, if any (show/frame.js)
+const frameArt = new Map(); // name -> loaded frame
+const frameNow = () => frames && frameArt.get(frames.current);
 let show = null; // party show (countdown, floor picker, birthday, photo)
 // Games (M9). J starts the next game, Esc stops it (D24); also ?demo=<game> or the console.
 const games = createGames({ beep });
@@ -73,9 +75,12 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       snapshot: () => takePhoto(canvas),
       waitForLink,
       beep,
+      framed: () => Boolean(frameNow()),
     });
-    loadFrame(frameName(params.get("frame") || party.frame), frameText(party)).then((f) => { frame.art = f; lastRender = 0; })
-      .catch((e) => console.error("picture frame failed to load", e));
+    frames = createFrameChoice(frameName(params.get("frame") || party.frame));
+    for (const n of FRAMES) loadFrame(n, frameText(party)).then((f) => { frameArt.set(n, f); lastRender = 0; })
+      .catch((e) => console.error(`picture frame ${n} failed to load`, e));
+    const frameChanged = (name) => { lastRender = 0; showText(FRAME_LABELS[name] || "Sin marco", 1500); };
     dresser = createRandomDresser({ names: party.random_costumes.filter((n) => names.includes(n)) });
     // Show keys (D19, keymap.js); ?keys=off turns them off.
     let lastGame = null;
@@ -88,7 +93,8 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       balloons: () => games.start(lastGame = "balloons"),
       poses: () => games.start(lastGame = "poses"),
       stars: () => games.start(lastGame = "stars"),
-      frame: () => { frame.on = !frame.on; lastRender = 0; },
+      frame: () => frameChanged(frames.toggle()),
+      background: () => frameChanged(frames.next()),
       cancel: () => { if (games.active) games.stop(); else show.cancel(); },
       calibrate: calibrateFloor,
       help: () => toggleHelp([...helpLines(undefined, Object.keys(showActions), CARD_ACTIONS), ...COSTUME_HELP,
@@ -102,6 +108,7 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       ...showActions,
       pick: () => { if (cardPicks++) show.nextPage(); show.pick(); },
       photo: () => show.snap(party.card_photo_countdown_s),
+      ...Object.fromEntries(FRAMES.map((n) => [n, () => frameChanged(frames.card(n))])), // one card per frame
     };
     cardTrigger = createCardTrigger({
       allowed: (name) => Boolean(cardActions[name]) && cardAllowed(name, mode(), WHEN),
@@ -151,7 +158,7 @@ async function calibrateFloor() {
 
 const helpEl = document.getElementById("help");
 /** Every command that has a printed card (backend/kidsar/tags/cards.py). */
-const CARD_ACTIONS = ["pick", "photo", "cancel", "balloons", "poses", "stars", "frame"];
+const CARD_ACTIONS = ["pick", "photo", "cancel", "balloons", "poses", "stars", "background"];
 /** Stays until H is pressed again. It is page text, not canvas, so it never lands in a photo. */
 function toggleHelp(lines) {
   helpEl.textContent = lines.join("\n");
@@ -236,7 +243,7 @@ function draw(now) {
     groups.get(e).push(p);
   }
   for (const [e, ps] of groups) e.draw(ctx, ps, W, H, t);
-  if (show && frame.art && frameVisible({ on: frame.on, mode: games.active ? "game" : show.mode, photoMoment: show.photoMoment })) frame.art.draw(ctx, W, H);
+  if (show && frameVisible({ on: Boolean(frameNow()), mode: games.active ? "game" : show.mode, photoMoment: show.photoMoment })) frameNow().draw(ctx, W, H);
   if (show) show.drawOver(ctx, W, H, t);
   games.drawOver(ctx, W, H, t);
   if (shoot) {

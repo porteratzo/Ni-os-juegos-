@@ -23,8 +23,9 @@ const RESULT_SECONDS = { ready: 20, saved: 4, failed: 4 };
  * @param {() => Promise<object>} o.snapshot  takes the photo; resolves to {id, status, url}
  * @param {(id: string) => Promise<object>} [o.waitForLink]   resolves to the final photo status
  * @param {(go: boolean) => void} [o.beep]
+ * @param {() => boolean} [o.framed]   is a picture frame on? It then carries the names in the birthday photo
  */
-export function createShow({ party, names, thumbs = () => new Map(), onAssign, snapshot, waitForLink, beep = () => {} }) {
+export function createShow({ party, names, thumbs = () => new Map(), onAssign, snapshot, waitForLink, beep = () => {}, framed = () => true }) {
   let mode = "live";
   let start = 0, page = 0, lastNumber = -1;
   let plan = null, photoTaken = false, photo = null, resultUntil = 0, flashAt = -1, photoMode = null;
@@ -147,7 +148,7 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
       if (mode === "birthday") {
         const st = countdownState(cd, start, t);
         if (!st.done) drawCountdown(ctx, W, H, st);
-        else drawBirthday(ctx, W, H, plan, t - start - cd, text);
+        else drawBirthday(ctx, W, H, plan, t - start - cd, text, framed());
       }
     },
 

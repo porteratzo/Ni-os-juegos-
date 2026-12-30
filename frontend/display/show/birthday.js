@@ -46,12 +46,13 @@ export function makeBirthday(duration = 6, seed = 7, photoAt = duration - 1) {
 }
 
 /** Title placement: big in the middle-top, then (0.8 s before the photo) it shrinks away, because the
- *  picture frame carries the names in the photo (frame.js). Returns {y, k} (y as screen fraction). */
-export function titlePlacement(t, photoAt) {
+ *  picture frame carries the names in the photo (frame.js). With no frame (`framed` false) it becomes a
+ *  small banner at the top instead. Returns {y, k} (y as screen fraction). */
+export function titlePlacement(t, photoAt, framed = true) {
   const k = titleScale(t);
   const p = Math.min(1, Math.max(0, (t - (photoAt - 0.8)) / 0.6));
   const e = p * p * (3 - 2 * p); // smoothstep
-  return { y: 0.2 + (0.075 - 0.2) * e, k: k * (1 - e) };
+  return { y: 0.2 + (0.075 - 0.2) * e, k: k * (1 - (framed ? 1 : 0.5) * e) };
 }
 
 /** Title scale over time: pops in (overshoot) during the first 0.8 s, then gently pulses. */
@@ -65,7 +66,7 @@ export function titleScale(t) {
 }
 
 /** Draw frame `t` seconds into the animation. */
-export function drawBirthday(ctx, W, H, plan, t, text) {
+export function drawBirthday(ctx, W, H, plan, t, text, framed = true) {
   ctx.save();
   // Fireworks behind everything else.
   for (const f of plan.fireworks) {
@@ -107,7 +108,7 @@ export function drawBirthday(ctx, W, H, plan, t, text) {
     ctx.restore();
   }
   // Title.
-  const { y: ty, k } = titlePlacement(t, plan.photoAt);
+  const { y: ty, k } = titlePlacement(t, plan.photoAt, framed);
   if (k > 0) {
     ctx.translate(W / 2, H * ty);
     ctx.scale(k, k);

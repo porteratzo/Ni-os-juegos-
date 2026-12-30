@@ -15,8 +15,8 @@ export const KEYMAP = {
   balloons: ["g"],              // G(lobos): one key per game (D32)
   poses: ["o"],                 // (p)O(ses)
   stars: ["e"],                 // E(strellas)
-  frame: ["l"],                 // birthday picture frame on / off (D33)
-  background: ["n"],            // N(ext) full background; wired once the scenes exist (D30)
+  frame: ["l"],                 // birthday picture frame on / off (D33, D34)
+  background: ["n"],            // N(ext) background: off, then each picture frame (D34); the full scenes join later (D30)
   calibrate: ["f"],             // F(loor): calibrate with the 4 floor tags (D14)
   cancel: ["Escape"],           // back to the live picture
   help: ["h", "?"],             // show every command on the TV until pressed again
@@ -36,6 +36,9 @@ export const WHEN = {
   stars: ["live", "result", "game"],
   frame: ["live", "result"],
   background: ["live", "result"],
+  puppies: ["live", "result"],  // the three picture frames have a card each, no key of their own
+  heroes: ["live", "result"],
+  cake: ["live", "result"],
   cancel: ["pick", "birthday", "photo", "result", "game"],
   help: ["live", "pick", "birthday", "photo", "result", "game"],
 };
@@ -51,7 +54,7 @@ export const LABELS = {
   poses: "Juego: poses",
   stars: "Juego: estrellas",
   frame: "Marco de cumpleaños sí / no",
-  background: "Fondo siguiente",
+  background: "Fondo siguiente: perritos, superhéroes, pastel, nada",
   calibrate: "Calibrar el suelo",
   cancel: "Volver",
   help: "Mostrar / quitar esta lista",
