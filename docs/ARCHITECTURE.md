@@ -585,10 +585,10 @@ to be listed here (PoE setup, NUC benchmark) moved to `docs/BACKLOG.md` (B1, B2)
 
 ### Q13. What is printed on the command cards?
 
-- **Background:** You asked for QR codes. The game already reads square tags (ArUco) to set up the floor (`backend/kidsar/tags/floor.py`). In a simulation at 720p, a QR stopped reading as soon as the card moved beyond about 2 m. The tag kept reading at 3.4 m.
+- **Background:** You asked for QR codes. The game already reads square tags (ArUco) to set up the floor (`backend/kidsar/tags/floor.py`). In a simulation at 720p with a 17 cm code, a moving QR was only read within about 2 m, and a still one up to about 3.4 m. The tag was read at 3.4 m even while moving.
 - **Options:**
   - **A. Square tags that look like simple QR codes, with a big picture and name on the card.** Pros: work across the room and in kids' hands; reader already in the project. Cons: a phone can't scan them.
-  - **B. Real QR codes.** Pros: exactly what you asked for. Cons: must be held still within about 2 m, and cost 4 to 5 times more computing.
+  - **B. Real QR codes.** Pros: exactly what you asked for. Cons: must be held still beyond about 2 m, and cost 4 to 5 times more computing.
 - **Recommendation:** A. It feels the same to use and fails far less.
 - **Status:** ⬜ awaiting your decision
 
