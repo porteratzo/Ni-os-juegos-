@@ -15,7 +15,8 @@ Add the folder name to `frontend/effects/index.json`; its position there is its 
 }
 ```
 
-Attachments draw in order, so put the cape first.
+Attachments draw in order, so put the cape first. Body pieces listed before a head piece are left out of
+its see-through holes automatically, so the face stays clear when a kid leans forward.
 
 | anchor | point | size unit | image placement (default `align`) |
 | --- | --- | --- | --- |
