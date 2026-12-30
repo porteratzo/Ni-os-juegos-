@@ -22,6 +22,9 @@ page when that decision is made.
 1. Update the game and restart it: `cd ~/Ni-os-juegos- && git pull && sudo systemctl restart kidsar`.
 2. Check the costume art is in place. Placeholders are committed; the party costumes load from
    `assets/private/<slot>/` (D12, D27), e.g. `assets/private/celeste/`.
+   The party set is `original-rich` (six dog breeds and the redrawn heroes): copy its 12 slot folders from
+   the project's shared `juegos-party/costumes/original-rich/` into `assets/private/`, replacing any
+   earlier set, then reload the TV page.
 3. Run the whole show once, start to finish (sections below), with an adult standing in.
 4. Check the photo folder has room: `df -h ~/.local/share/kidsar/photos`.
 
