@@ -65,8 +65,8 @@ test("a stalled video does not count as holding", () => {
 
 test("only the stop card works during a countdown or a game", () => {
   for (const mode of ["pick", "birthday", "photo", "game"]) {
-    for (const c of ["pick", "photo", "balloons", "poses", "stars", "sign"]) assert.equal(cardAllowed(c, mode, WHEN), false, `${c} in ${mode}`);
+    for (const c of ["pick", "photo", "balloons", "poses", "stars", "frame"]) assert.equal(cardAllowed(c, mode, WHEN), false, `${c} in ${mode}`);
     assert.equal(cardAllowed("cancel", mode, WHEN), true, mode);
   }
-  for (const c of ["pick", "photo", "balloons", "poses", "stars", "sign"]) assert.equal(cardAllowed(c, "live", WHEN), true, c);
+  for (const c of ["pick", "photo", "balloons", "poses", "stars", "frame"]) assert.equal(cardAllowed(c, "live", WHEN), true, c);
 });

@@ -15,7 +15,7 @@ export const KEYMAP = {
   balloons: ["g"],              // G(lobos): one key per game (D32)
   poses: ["o"],                 // (p)O(ses)
   stars: ["e"],                 // E(strellas)
-  sign: ["l"],                  // L(etrero): birthday sign on / off (D29)
+  frame: ["l"],                 // birthday picture frame on / off (D33)
   background: ["n"],            // N(ext) full background; wired once the scenes exist (D30)
   calibrate: ["f"],             // F(loor): calibrate with the 4 floor tags (D14)
   cancel: ["Escape"],           // back to the live picture
@@ -34,7 +34,7 @@ export const WHEN = {
   balloons: ["live", "result", "game"],
   poses: ["live", "result", "game"],
   stars: ["live", "result", "game"],
-  sign: ["live", "result"],
+  frame: ["live", "result"],
   background: ["live", "result"],
   cancel: ["pick", "birthday", "photo", "result", "game"],
   help: ["live", "pick", "birthday", "photo", "result", "game"],
@@ -50,7 +50,7 @@ export const LABELS = {
   balloons: "Juego: globos",
   poses: "Juego: poses",
   stars: "Juego: estrellas",
-  sign: "Letrero de cumpleaños sí / no",
+  frame: "Marco de cumpleaños sí / no",
   background: "Fondo siguiente",
   calibrate: "Calibrar el suelo",
   cancel: "Volver",

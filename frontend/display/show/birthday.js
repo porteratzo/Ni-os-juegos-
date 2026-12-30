@@ -45,13 +45,13 @@ export function makeBirthday(duration = 6, seed = 7, photoAt = duration - 1) {
   return { duration, photoAt, confetti, balloons, fireworks };
 }
 
-/** Title placement: big in the middle-top, then (0.8 s before the photo) it shrinks into a banner
- *  along the top edge so the kids' faces are clear in the photo. Returns {y, k} (y as screen fraction). */
+/** Title placement: big in the middle-top, then (0.8 s before the photo) it shrinks away, because the
+ *  picture frame carries the names in the photo (frame.js). Returns {y, k} (y as screen fraction). */
 export function titlePlacement(t, photoAt) {
   const k = titleScale(t);
   const p = Math.min(1, Math.max(0, (t - (photoAt - 0.8)) / 0.6));
   const e = p * p * (3 - 2 * p); // smoothstep
-  return { y: 0.2 + (0.075 - 0.2) * e, k: k * (1 - 0.45 * e) };
+  return { y: 0.2 + (0.075 - 0.2) * e, k: k * (1 - e) };
 }
 
 /** Title scale over time: pops in (overshoot) during the first 0.8 s, then gently pulses. */

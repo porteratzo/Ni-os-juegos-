@@ -5,7 +5,7 @@ import { SKELETON, MIN_CONF } from "/static/shared/keypoints.js";
 import { createShow } from "/static/display/show/show.js";
 import { beep } from "/static/display/show/countdown.js";
 import { takePhoto, waitForLink } from "/static/display/show/photo.js";
-import { drawSign, signText, signVisible } from "/static/display/show/sign.js";
+import { frameName, frameText, frameVisible, loadFrame } from "/static/display/show/frame.js";
 import { cardAllowed, createCardTrigger, drawCardRing } from "/static/display/cards.js";
 import { createRandomDresser } from "/static/display/random-costumes.js";
 import { COSTUME_HELP, WHEN, createShowKeys, helpLines, keysEnabled, nextGame } from "/static/display/keymap.js";
@@ -27,7 +27,7 @@ let effect = null; // the active costume; null = none
 const perKid = new Map(); // kid id -> their own costume, random or picked on the floor (overrides `effect`)
 let dresser = null; // random costumes for people who have none (random-costumes.js)
 let cardTrigger = null; // command cards (cards.js)
-let sign = { on: false, text: "" }; // birthday sign (show/sign.js)
+const frame = { on: false, art: null }; // birthday picture frame (show/frame.js)
 let show = null; // party show (countdown, floor picker, birthday, photo)
 // Games (M9). J starts the next game, Esc stops it (D24); also ?demo=<game> or the console.
 const games = createGames({ beep });
@@ -74,7 +74,8 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       waitForLink,
       beep,
     });
-    sign.text = signText(party);
+    loadFrame(frameName(params.get("frame") || party.frame), frameText(party)).then((f) => { frame.art = f; lastRender = 0; })
+      .catch((e) => console.error("picture frame failed to load", e));
     dresser = createRandomDresser({ names: party.random_costumes.filter((n) => names.includes(n)) });
     // Show keys (D19, keymap.js); ?keys=off turns them off.
     let lastGame = null;
@@ -87,7 +88,7 @@ Promise.all([loadEffectIndex(), fetch("/static/display/show/party.json").then((r
       balloons: () => games.start(lastGame = "balloons"),
       poses: () => games.start(lastGame = "poses"),
       stars: () => games.start(lastGame = "stars"),
-      sign: () => { sign.on = !sign.on; lastRender = 0; },
+      frame: () => { frame.on = !frame.on; lastRender = 0; },
       cancel: () => { if (games.active) games.stop(); else show.cancel(); },
       calibrate: calibrateFloor,
       help: () => toggleHelp([...helpLines(undefined, Object.keys(showActions), CARD_ACTIONS), ...COSTUME_HELP,
@@ -150,7 +151,7 @@ async function calibrateFloor() {
 
 const helpEl = document.getElementById("help");
 /** Every command that has a printed card (backend/kidsar/tags/cards.py). */
-const CARD_ACTIONS = ["pick", "photo", "cancel", "balloons", "poses", "stars", "sign"];
+const CARD_ACTIONS = ["pick", "photo", "cancel", "balloons", "poses", "stars", "frame"];
 /** Stays until H is pressed again. It is page text, not canvas, so it never lands in a photo. */
 function toggleHelp(lines) {
   helpEl.textContent = lines.join("\n");
@@ -235,7 +236,7 @@ function draw(now) {
     groups.get(e).push(p);
   }
   for (const [e, ps] of groups) e.draw(ctx, ps, W, H, t);
-  if (show && signVisible({ on: sign.on, mode: games.active ? "game" : show.mode, photoMoment: show.photoMoment })) drawSign(ctx, W, H, sign.text);
+  if (show && frame.art && frameVisible({ on: frame.on, mode: games.active ? "game" : show.mode, photoMoment: show.photoMoment })) frame.art.draw(ctx, W, H);
   if (show) show.drawOver(ctx, W, H, t);
   games.drawOver(ctx, W, H, t);
   if (shoot) {

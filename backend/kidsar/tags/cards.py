@@ -30,7 +30,7 @@ CARDS = {
     33: "balloons",
     34: "poses",
     35: "stars",
-    36: "sign",
+    36: "frame",
     # 37-40 are kept for the 4 full backgrounds (D30).
 }
 

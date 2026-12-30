@@ -25,7 +25,7 @@ DPI = 150
 A4_CM = (21.0, 29.7)
 INK = "#12203a"
 LABELS = {"pick": "DISFRACES", "photo": "FOTO", "cancel": "PARAR",
-          "balloons": "GLOBOS", "poses": "POSES", "stars": "ESTRELLAS", "sign": "LETRERO"}
+          "balloons": "GLOBOS", "poses": "POSES", "stars": "ESTRELLAS", "frame": "MARCO"}
 
 
 def cm(v: float) -> int:
@@ -73,13 +73,15 @@ def draw_icon(name: str, size: int) -> Image.Image:
         line(30, 95, 50, 63, 70, 95)
     elif name == "stars":
         d.polygon([(x * k, y * k) for x, y in star(50, 53, 48)], fill="#ffb703")
-    elif name == "sign":  # a banner on two strings
-        line(18, 6, 18, 30, w=3)
-        line(82, 6, 82, 30, w=3)
-        d.rounded_rectangle(p(4, 28, 96, 78), 6 * k, fill="#fff8e7", outline=INK, width=int(5 * k))
-        for i, c in enumerate(("#ff4d6d", "#ffd23f", "#3bceac", "#4cc9f0", "#9b5de5")):
-            x = 15 + i * 14
-            d.polygon(p(x, 42, x + 14, 42, x + 7, 64), fill=c)
+    elif name == "frame":  # a wavy picture frame with a smile inside
+        for i in range(24):
+            t = i * math.pi / 12
+            x, y = 50 + 41 * max(-1, min(1, 1.3 * math.cos(t))), 50 + 33 * max(-1, min(1, 1.3 * math.sin(t)))
+            d.ellipse(p(x - 9, y - 9, x + 9, y + 9), fill=("#ff5d7a", "#ffc93c", "#2ec4b6", "#a06cff")[i % 4])
+        d.rounded_rectangle(p(13, 20, 87, 80), 14 * k, fill="white", outline=INK, width=int(4 * k))
+        d.ellipse(p(36, 38, 43, 47), fill=INK)
+        d.ellipse(p(57, 38, 64, 47), fill=INK)
+        d.arc(p(33, 34, 67, 68), 25, 155, fill=INK, width=int(5 * k))
     else:
         raise ValueError(f"no picture for card {name!r}")
     return im

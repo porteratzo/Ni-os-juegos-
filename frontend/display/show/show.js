@@ -33,6 +33,7 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
   const text = birthdayText(party);
   const cd = party.countdown_s ?? 3, anim = party.animation_s ?? 6, photoAt = party.photo_at_s ?? anim - 1;
   let shooting = false; // this frame is the photo (snap() only)
+  let now = 0;
   let pending = null; // set by startX(), turned into a start time on the next update()
 
   function tickBeep(st) {
@@ -48,8 +49,9 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
     get photo() { return photo; },
     pick(p = page) { pending = { mode: "pick", page: p }; },
     birthday() { pending = { mode: "birthday" }; },
-    /** True while a photo asked for with snap() is being counted down or taken. */
-    get photoMoment() { return mode === "photo" || shooting; },
+    /** True while a photo is being framed or taken: the whole countdown of snap(), and the end of the
+     *  birthday animation, once its title has made room (birthday.js titlePlacement). */
+    get photoMoment() { return mode === "photo" || shooting || (mode === "birthday" && now - start - cd >= photoAt - 0.5); },
     /** Photo any time (D23): countdown, then a photo of the live picture, then the result. A card asks
      *  for a longer countdown, so whoever holds it can join the picture. */
     snap(seconds = cd) { pending = { mode: "photo", seconds }; },
@@ -60,6 +62,7 @@ export function createShow({ party, names, thumbs = () => new Map(), onAssign, s
      *  that is about to be drawn should be photographed (call snapshot after drawing it). */
     update(t, people, header, mirror) {
       shooting = false;
+      now = t;
       if (pending) {
         mode = pending.mode; start = t; lastNumber = -1;
         if (mode === "pick") page = pageNames(names, pending.page).page;

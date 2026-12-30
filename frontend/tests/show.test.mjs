@@ -125,11 +125,11 @@ test("waitForLink polls while uploading", async () => {
   assert.equal(st.url, "u");
 });
 
-test("title moves into a top banner before the photo and balloons stay on the sides", async () => {
+test("title shrinks away before the photo (the frame has the names) and balloons stay on the sides", async () => {
   const { titlePlacement } = await import("../display/show/birthday.js");
   const before = titlePlacement(3, 5), at = titlePlacement(5, 5);
   assert.ok(Math.abs(before.y - 0.2) < 1e-9);
-  assert.ok(at.y < 0.08 && at.k < 0.6);
+  assert.ok(before.k > 0.9 && at.k < 1e-9);
   for (const b of makeBirthday(6, 7, 5).balloons) assert.ok(b.x < 0.22 || b.x > 0.78, `balloon at ${b.x}`);
 });
 
@@ -147,7 +147,7 @@ test("photo key: 3-2-1, one photo, result, back to live (D23)", async () => {
   assert.equal(show.mode, "live"); // "saved" result shows 4 s after the photo at 3 s
 });
 
-test("a card's photo counts down 5 s, and the photo frame counts as a photo moment (sign, D29)", async () => {
+test("a card's photo counts down 5 s, and the photo frame counts as a photo moment (frame, D33)", async () => {
   const { show, log } = makeShow();
   const at = (t) => show.update(t, [], {}, true);
   show.snap(5);
@@ -163,4 +163,14 @@ test("a card's photo counts down 5 s, and the photo frame counts as a photo mome
   assert.equal(show.mode, "result");
   at(9.2);
   assert.equal(show.mode, "live");
+});
+
+test("the end of the birthday animation is a photo moment, so the birthday photo has the frame too", () => {
+  const { show } = makeShow();
+  const at = (t) => { show.update(t, [], {}, true); return show.photoMoment; };
+  show.birthday();
+  at(0);
+  assert.equal(at(3.5), false); // title animation
+  assert.equal(at(7.9), true); // 3 s countdown + photo at 5 s
+  assert.equal(at(8.01), true); // the photo itself
 });
